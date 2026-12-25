@@ -7,16 +7,16 @@
 | Файл | Байт | Строк | BOM | SHA-256 |
 |---|---:|---:|---|---|
 | `.gitignore` | 226 | 14 | нет | `5f857d1a8377a3dbf7377c88c735459d7ce89ecee5a51ac1c1e785f57250e289` |
-| `README.md` | 12984 | 157 | нет | `e7ab20af7690dd806c751719e51a8662c29c6f34eb799670f291d7772b8092e4` |
+| `README.md` | 13960 | 167 | нет | `c1cb9743e859d27b88b30f8434a73b61b185bbdee050a6538777104236738f2f` |
 | `agent-prompt.txt` | 4022 | 31 | нет | `2fe3e61c8045a746634e079c9719ba2dc4441c41436ae26601e8b4e2ed2ed178` |
 | `feed.ps1` | 14893 | 405 | да | `a194b0b8035909c7a78bc3f6e4d690e0100c8f017518baacb98951bcf7497074` |
 | `test-feed.ps1` | 13669 | 228 | да | `26428628d2d44acb7c77f75ee3f5bfd0adba01ba2db2b0e5d2527a1c92d1e25e` |
-| `opencode.jsonc` | 1507 | 33 | нет | `6f64cd42a7cc03077e7ddc5bc84f078cc79de97f11ed7ad8fec0375d0de315a1` |
+| `opencode.jsonc` | 2817 | 54 | нет | `8b7ba9002d1255bd743db3cb985ac35066c44eb0f2e5bf46c15420e9f5eedfc2` |
 | `start-ui.cmd` | 56 | 3 | нет | `97993dd25f02a200058c643fb0fbbc98b6b8afd50654065db3065f967c528a23` |
 | `ui.py` | 75008 | 1880 | нет | `16b131a824ed27471ee9b23fde31b959b50bd4652b5df87f682c503a600ed77f` |
 | `round.py` | 8347 | 223 | нет | `cbf7a476d8afae2e258ef0a0cc848222a183ba350c9d07aeae42cee7a9c2d9c6` |
-| `Что доделать.txt` | 1153 | 6 | нет | `e3b22a2cd6ad09561505292c2f09e29bac73d0d716b539998c55fb2125f6a95f` |
-| `Что сделано.txt` | 19423 | 24 | нет | `f9792c4d8fd8f4579eaf9b8e591f37d672c0c2feb3cbd895d37b8f1efa44aa64` |
+| `Что доделать.txt` | 246 | 4 | нет | `9b0d1a3a4ec94fe96efa296386815733caafb56a7cc4a34537bfab4b5585f1e3` |
+| `Что сделано.txt` | 21311 | 25 | нет | `7b11b5cdbbf7e7ad8db3e799fd30906eabf67c4ee65a2dd5d775668d8a1a9212` |
 
 ## Служебные файлы
 

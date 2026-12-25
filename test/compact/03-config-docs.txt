@@ -77,6 +77,27 @@
         { "action": "read", "resource": "*.env", "effect": "deny" },
         { "action": "read", "resource": "*.env.*", "effect": "deny" }
       ]
+    },
+    "google-ai": {
+      "description": "No-keys browser agent for Google AI Mode (google.com/aimode, gemini.google.com) via the browse MCP server in the user's real Chrome; never edits files or runs shell commands.",
+      "mode": "primary",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "allow" },
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "bash", "resource": "*", "effect": "deny" },
+        { "action": "patch", "resource": "*", "effect": "deny" },
+        { "action": "write", "resource": "*", "effect": "deny" },
+        { "action": "webfetch", "resource": "*", "effect": "deny" },
+        { "action": "websearch", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "external_directory", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*.env", "effect": "deny" },
+        { "action": "read", "resource": "*.env.*", "effect": "deny" },
+        { "action": "question", "resource": "*", "effect": "allow" },
+        { "action": "browser", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "browser", "effect": "allow" }
+      ]
     }
   }
 }
@@ -106,8 +127,9 @@ OpenCode в режиме только чтения и раскладывает �
   ветка `--file`, дубликат по SHA-256 (строка-ссылка), `-OnlyFile` и дубль в
   другом раунде без обработки чужих файлов, повтор после ошибки, занятый
   `feed.lock` (exit 75); работает во временном каталоге и не вызывает LLM.
-- `opencode.jsonc` — проектный конфиг OpenCode: агент `queue-readonly` и
-  read-only MCP-сервер базы знаний `mcp-kb`
+- `opencode.jsonc` — проектный конфиг OpenCode: агент `queue-readonly` (только
+  чтение для очереди), агент `google-ai` (браузерный MCP `browse` для «Режима
+  ИИ Google» без API-ключей) и read-only MCP-сервер базы знаний `mcp-kb`
   (`D:/info-main/00-Общее/tools/mcp-kb-server.mjs`).
 - `ui.py`, `start-ui.cmd` — локальный веб-интерфейс `http://127.0.0.1:8765/`:
   `/` — экран архива разборов (таблица, фильтры, модалки, форма сохранения,
@@ -215,6 +237,15 @@ output, project, dateKey, round, base, file, result}`. Все `POST` требу�
 без больших цитат из базы. Если сервер недоступен, агент пишет «поиск по базе
 не вызывался».
 
+Без ключей и без `ui.py`: агент `google-ai` (`opencode run --agent google-ai
+--model opencode/deepseek-v4.1-flash-free "..."`) работает с «Режимом ИИ
+Google» через глобальный браузерный MCP `browse` в реальном Chrome
+(`tools.browse.*`). Прямой адрес `https://www.google.com/aimode/` в регионе
+отдаёт 404, поэтому агент открывает `https://www.google.com/`, нажимает кнопку
+«Режим ИИ», вводит вопрос в поле «Спросите Google» и читает ответ (итоговый
+URL содержит `udm=50`). Запись, shell, webfetch и выход за каталог агенту
+запрещены; `queue-readonly` не изменён.
+
 ## Ведение документации
 
 Правило: один источник правды без дублей.
@@ -248,9 +279,7 @@ output, project, dateKey, round, base, file, result}`. Все `POST` требу�
 # Что доделать — очередь D:\ai-queue
 
 Срез: 25.12.2026.
-Открыто / закрыто: 1 / 20. Закрытые пункты здесь не копятся — они перенесены в `Что сделано.txt`.
-
-- [ ] P2.004 — OpenCode без ключей: отдельный агент с браузерным MCP `browse` (реальный Chrome с залогиненным Google) для цикла «вопрос → ответ» с «Режимом ИИ Google» (`google.com/aimode` / `gemini.google.com`) в одном окне без `ui.py`, буфера обмена и API-ключей; `queue-readonly` не расширять (`browser` остаётся запрещён); при желании — субагент на бесплатной модели `opencode/*` как второе мнение | доказательство: пробный сеанс OpenCode с новым агентом (`browser` разрешён): открыт `google.com/aimode`, задан вопрос, прочитан ответ; `opencode mcp list` — `browse connected`; `queue-readonly` без изменений
+Открыто / закрыто: 0 / 21. Закрытые пункты здесь не копятся — они перенесены в `Что сделано.txt`.
 
 
 ===== FILE: Что сделано.txt =====
@@ -259,6 +288,7 @@ output, project, dateKey, round, base, file, result}`. Все `POST` требу�
 
 Журнал закрытых фактов. Сверху — свежее. Формат: `ДД.ММ.ГГГГ — ID — короткий факт (доказательство)`.
 
+25.12.2026 — P2.004 — `opencode.jsonc`: добавлен отдельный агент `google-ai` (`mode: primary`) без API-ключей — разрешены браузерный MCP `browse` (`allow *` + `browser` и `skill browser`), запрещены edit, shell, bash, patch, write, webfetch, websearch, subagent, `external_directory` и чтение `.env`; `queue-readonly` не изменён, в `D:\ai-queue` не создано ключей и плагинов; `opencode mcp list` — `browse connected`, `mcp-kb connected`, exit 0 (доказательство: живой сеанс `opencode run --agent google-ai --model opencode/deepseek-v4.1-flash-free` в `D:\ai-queue` на бесплатной модели: через `tools.browse.*` открыт `https://www.google.com/` в реальном Chrome, нажата кнопка «Режим ИИ», в поле «Спросите Google» отправлен вопрос «Что такое локальная очередь задач? Ответь одним коротким предложением.», прочитан ответ «Локальная очередь задач — это список фоновых операций, который хранится и обрабатывается внутри одного процесса или на одном устройстве без внешнего брокера сообщений.», итоговый URL содержит `udm=50&sclient=gws-wiz-modeless`; прямой `https://www.google.com/aimode/` в этом регионе отдаёт 404, поэтому сценарий идёт через главную Google; вкладка агента закрыта; не проверено: запуск через десктопный UI OpenCode и капча/согласие на другом профиле или аккаунте)
 25.12.2026 — P2.003 — `ui.py`: кнопки «Вставить из буфера» и «Очистить» над `<textarea id="body">` на экранах архива (`/`, `/archive`) и очереди (`/queue`), общая функция `cleanPastedText(raw)` в inline `<script>` обоих экранов: нормализует `\r\n`/`\r` → `\n`, удаляет отдельные строки-подписи чатов `Используйте код с осторожностью.`/`Use code with caution.` без точки и без учёта регистра/пробелов по краям, схлопывает 3+ пустые строки подряд до 2 и обрезает края через `.trim()`; `pasteFromClipboard()` читает `navigator.clipboard.readText()`, при непустом результате подставляет текст, фокусирует поле и пишет число символов и удалённых служебных строк в `setMsg` на архиве и `#out` на очереди, при пустом буфере — «Буфер обмена пуст.», при отказе доступа — подсказку про Ctrl+V; `clearBody()` очищает поле и фокусирует его (доказательство: `python -B -m py_compile ui.py` — exit 0; inline `<script>` `HTML_ARCHIVE` и `HTML_QUEUE` сохранены и проверены `node --check` — exit 0; `node -e` на `cleanPastedText` обоих экранов — CLEAN_TEST_OK: из примера с `  Используйте код с осторожностью.  `, `console.log("ok");`, тремя пустыми строками и `Use code with caution.` получено `console.log("ok");\n\n\nКонец` и `removed: 2`, строка кода с текстом подписи внутри сохранена, 4 пустые строки подряд → 2; `test-ui.py` в `D:\ai-queue` отсутствует; `python -B tools\build-test-snapshot.py` — exit 0, `--check` — exit 0; `ui.py` перезапущен через `start-ui.cmd`, `GET /`, `GET /queue`, `GET /archive` — HTTP 200, «Вставить из буфера» и `cleanPastedText` присутствуют; не проверено: реальный клик в браузере и выдача разрешения на чтение буфера обмена)
 25.12.2026 — P2.002 — `ui.py`: карантинный экспорт итогов `ПРИНЯТЬ` — `POST /api/quarantine/export` требует явного `confirm: true` (иначе 400), принимает только вердикт с первой строкой `ПРИНЯТЬ` (иначе 400), создаёт карточку `quarantine\<SHA-256 входа>.md` (дата, проект, раунд, файл, SHA-256 входа, путь и рабочая ссылка на `.verdict.txt`), поддерживает плоские строки и раунды; повтор по SHA-256 — 409 без новой карточки; кнопка «Экспорт в карантин» в модалке с `confirm()`; `quarantine/` в `.gitignore`; вне `Анализ\`, `D:\info-main\00-Общее` не затрагивается (доказательство: HTTP-прогон без LLM на временном `AI_QUEUE_ROOT`: без подтверждения/`confirm:false` 400 и папка карантина не создана, `УТОЧНИТЬ` 400, `ПРИНЯТЬ` 200 и карточка с полями и ссылкой, разрешающейся в `1.verdict.txt`, повтор 409 и одна карточка, плоский `note` 200 и дубль 409; SHA-256 всех исходных файлов и `state.tsv` временного каталога совпали до/после; `py_compile ui.py` exit 0, JS обоих экранов `node --check` exit 0; временный каталог удалён; не проверено: визуальный клик кнопки и диалог `confirm()` в браузере)
 25.12.2026 — P2.001 — `round.py`: тонкая CLI-обёртка над `ui.py` без своей логики раскладки — `step` (`save_round_prompt`, при `--run` ожидание `CURRENT_JOB` и `round_result`), `chat` (`round_result`, сохранение анализа модели через `save_round_analysis`, копирование промта/вердикта); буфер обмена через PowerShell `Set-Clipboard`/`Get-Clipboard -Raw` с UTF-8/Base64 и `-EncodedCommand`, `--root` выставляет `AI_QUEUE_ROOT` до импорта `ui` (доказательство: `python -B -m py_compile round.py` — exit 0; CLI-прогон без LLM на временном каталоге с подменным `opencode.cmd`: `step --run` создал `Промты гугл\1\1.txt` с кириллицей, `Вердикт opencode\1\1.verdict.txt`, `1.google.txt`, `1.log` и строку `скормил` в `state.tsv`; `chat --copy prompt` и `--copy verdict` скопировали нужный текст, `chat --model deepseek --text-file ... --json` создал `Анализ ИИ чатов\Анализ deepseek\1.txt`; кириллица в буфере обмена вернулась побайтово; `step` без `--run` только сохранил файл; временный каталог удалён; не проверено: запуск на реальном `D:\ai-queue` и визуальная вставка в Google/другом приложении)

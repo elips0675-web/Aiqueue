@@ -5,9 +5,8 @@
 статус `скормил`): по одному файлу в `done/`, `verdicts/`, `logs/`; `inbox/`,
 `failed/`, `prompts/`, `quarantine/` пусты; `state.tsv` — 1 строка данных.
 `feed.lock` — пустой файл (остаётся после запуска `feed.ps1`). В
-`Что доделать.txt` открыт 1 пункт (`открыто / закрыто: 1 / 20`: P2.004 — агент
-с браузерным MCP `browse` для «Режима ИИ Google» без ключей), в
-`Что сделано.txt` — 20 записей (AQ-001–AQ-003, P1.001–P1.014, P2.001–P2.003).
+`Что доделать.txt` открытых пунктов нет (`открыто / закрыто: 0 / 21`), в
+`Что сделано.txt` — 21 запись (AQ-001–AQ-003, P1.001–P1.014, P2.001–P2.004).
 
 ## 1. Назначение
 
@@ -42,13 +41,13 @@
 | `feed.ps1` | Раздатчик очереди (Windows PowerShell 5.1, UTF-8 с BOM), 14 893 байт, 405 строк: `-OnlyFile`, строка-ссылка для дубля SHA-256 |
 | `test-feed.ps1` | Автотест очереди с подменным `opencode.cmd` (UTF-8 с BOM), 13 669 байт, 228 строк |
 | `agent-prompt.txt` | Системный промт разбора (UTF-8 без BOM), 4 022 байт, 31 строка: путь к `mcp-kb-server.mjs` и инструменты MCP |
-| `opencode.jsonc` | Проектный конфиг OpenCode: агент `queue-readonly` с запретами и MCP-сервер `mcp-kb` |
+| `opencode.jsonc` | Проектный конфиг OpenCode: агент `queue-readonly` с запретами, агент `google-ai` (браузерный MCP `browse` для «Режима ИИ Google» без ключей) и MCP-сервер `mcp-kb`, 2 817 байт, 54 строки |
 | `ui.py` | Локальный веб-интерфейс: архив разборов (`/`), очередь (`/queue`), вложенные раунды, API раундов и карантинного экспорта, кнопки вставки/очистки поля, Python 3, stdlib, 75 008 байт, 1 880 строк |
 | `start-ui.cmd` | Запуск `ui.py` из `D:\ai-queue`, 56 байт |
 | `round.py` | Тонкая CLI-обёртка над функциями `ui.py`: `step` (сохранить ответ Google, `--run` — запустить и дождаться `feed.ps1`), `chat` (итог раунда, анализ модели, копирование промта/вердикта); буфер обмена через PowerShell UTF-8/Base64, 8 347 байт, 223 строки |
-| `README.md` | Правила, структура, команды, API раундов и карантина, MCP, «Ведение документации», 12 984 байт, 157 строк |
-| `Что доделать.txt` | Бэклог: только открытые пункты (сейчас 1: P2.004 — агент с браузерным MCP `browse` для «Режима ИИ Google» без ключей) |
-| `Что сделано.txt` | Журнал закрытых фактов с доказательствами (20 записей) |
+| `README.md` | Правила, структура, команды, API раундов и карантина, MCP, агент `google-ai`, «Ведение документации», 13 960 байт, 167 строк |
+| `Что доделать.txt` | Бэклог: только открытые пункты (сейчас открытых нет) |
+| `Что сделано.txt` | Журнал закрытых фактов с доказательствами (21 запись) |
 | `.gitignore` | Скрывает runtime-данные, `queue-map.json`, `quarantine/`, `feed.lock`, `state.tsv.*.tmp`, `Анализ/`, `__pycache__/` |
 | `tools/build-test-snapshot.py` | Генератор этого снимка, `--check` проверяет актуальность (в тела файлов не входит); git-метаданные — только ветка, без `commit`/`dirty`, поэтому проверка не ломается после коммитов |
 | `test/snapshot-manifest.json` | Машинное описание снимка: 11 источников, исключения, покрытие, выходы, SHA-256 |
@@ -276,7 +275,17 @@ websearch, browser, skill, subagent, question, `external_directory`; отдел�
 
 Подключён read-only MCP-сервер базы знаний `mcp-kb` (`type: local`,
 `command: ["node", "D:/info-main/00-Общее/tools/mcp-kb-server.mjs"]`,
-`enabled: true`); `opencode mcp list` показывает `mcp-kb connected`.
+`enabled: true`).
+
+Второй агент `google-ai` (`mode: primary`) — для «Режима ИИ Google» без
+API-ключей через глобальный браузерный MCP `browse` (`tools.browse.*`):
+разрешены `browser` и `skill browser` (плюс общий `allow *` на `browse_*`),
+запрещены edit, shell, bash, patch, write, webfetch, websearch, subagent,
+`external_directory` и чтение `.env`; `queue-readonly` не изменён.
+`opencode mcp list` показывает `browse connected` и `mcp-kb connected`.
+Прямой `https://www.google.com/aimode/` в регионе отдаёт 404, рабочий сценарий:
+главная Google → кнопка «Режим ИИ» → поле «Спросите Google» → ответ (URL с
+`udm=50`).
 
 Важно: `feed.ps1` сам читает входной файл (PowerShell), а агенту передаёт
 текст или `--file` как вложение, поэтому `external_directory: deny` не мешает
@@ -381,15 +390,29 @@ websearch, browser, skill, subagent, question, `external_directory`; отдел�
   плоская строка — отдельная карточка, её дубль — 409; исходные файлы и
   `state.tsv` побайтово не изменились; JS обоих экранов `node --check` —
   exit 0; временный каталог удалён.
-- Открыт 1 пункт в `Что доделать.txt`: P2.004 (агент с `browse` для «Режима ИИ Google» без ключей).
+- `P2.003` — `ui.py`: `py_compile ui.py` — exit 0; inline `<script>` обоих
+  экранов `node --check` — exit 0; `cleanPastedText` в Node на примере с
+  `Используйте код с осторожностью.` и кодом — `CLEAN_TEST_OK`; `GET /`,
+  `GET /queue`, `GET /archive` после перезапуска — HTTP 200 с кнопкой
+  «Вставить из буфера»; `test-ui.py` в проекте отсутствует.
+- `P2.004` — `opencode.jsonc`/`google-ai`: `opencode mcp list` — `browse
+  connected`, `mcp-kb connected`, exit 0; живой сеанс `opencode run --agent
+  google-ai --model opencode/deepseek-v4.1-flash-free`: через `tools.browse.*`
+  открыт `https://www.google.com/` в реальном Chrome, нажата кнопка «Режим ИИ»,
+  в поле «Спросите Google» отправлен вопрос, прочитан точный ответ про
+  локальную очередь задач, итоговый URL содержит `udm=50&sclient=gws-wiz-modeless`;
+  прямой `https://www.google.com/aimode/` — 404, вкладка агента закрыта.
+- Открытых пунктов в `Что доделать.txt` нет.
 
 Проверено: `test-feed.ps1` — exit 0 («OK: test-feed.ps1 прошёл все
 проверки.»); HTTP-прогон без LLM `ui.py` — ALL PASS; JS обоих экранов
 `node --check` — exit 0; `py_compile ui.py` — exit 0; `opencode.jsonc` — валиден и
 с блоком `mcp`; `--self-test` MCP-сервера — 64/64 ok; живой прогон `feed.ps1` с
-LLM на временном `-Root` — exit 0, MCP-инструменты вызваны. Не проверено:
-реальный клик буфера обмена и визуальный рендер в браузере, живой прогон
-именно в `D:\ai-queue` (после очистки).
+LLM на временном `-Root` — exit 0, MCP-инструменты вызваны; живой сеанс
+`google-ai` — ответ «Режима ИИ Google» получен без API-ключей. Не проверено:
+реальный клик буфера обмена и визуальный рендер в браузере, запуск `google-ai`
+через десктопный UI и поведение при капче/согласии, живой прогон именно в
+`D:\ai-queue` (после очистки).
 
 ## 8. Замеченные особенности и вопросы для аудита
 
