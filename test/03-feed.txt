@@ -1,0 +1,591 @@
+# Раздатчик очереди feed.ps1 и автотест test-feed.ps1
+
+Срез: 25.12.2026.
+
+Состав (2):
+- `feed.ps1`
+- `test-feed.ps1`
+
+===== FILE: feed.ps1 =====
+
+[CmdletBinding()]
+param(
+    [string]$Root = 'D:\ai-queue',
+    [switch]$SyncOnly,
+    [string]$Agent = 'queue-readonly',
+    [string]$Model = 'opencode/deepseek-v4.1-flash-free',
+    [int]$LockWaitSeconds = 30
+)
+
+$ErrorActionPreference = 'Stop'
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+try { [Console]::OutputEncoding = $utf8NoBom } catch { }
+$OutputEncoding = $utf8NoBom
+
+$Columns = @('sha256', 'status', 'updated_at', 'file', 'verdict_short', 'verdict_file', 'google_prompt_file', 'log')
+$Dirs = @('inbox', 'done', 'failed', 'verdicts', 'prompts', 'logs')
+
+function Write-Utf8File {
+    param([string]$Path, [string]$Text)
+    [System.IO.File]::WriteAllText($Path, $Text, $utf8NoBom)
+}
+
+function ConvertTo-Cell {
+    param([AllowNull()][string]$Value)
+    if ($null -eq $Value) { return '' }
+    return (($Value -replace "[\t\r\n]+", ' ').Trim())
+}
+
+function Get-Timestamp {
+    return (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+}
+
+function Get-Sha256 {
+    param([string]$Path)
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Enter-QueueLock {
+    param([string]$LockPath, [int]$WaitSeconds)
+    $deadline = (Get-Date).AddSeconds([Math]::Max(0, $WaitSeconds))
+    while ($true) {
+        try {
+            return [System.IO.File]::Open(
+                $LockPath,
+                [System.IO.FileMode]::OpenOrCreate,
+                [System.IO.FileAccess]::ReadWrite,
+                [System.IO.FileShare]::None
+            )
+        } catch [System.IO.IOException] {
+            if ((Get-Date) -ge $deadline) { return $null }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+}
+
+function Read-State {
+    param([string]$Path)
+    $list = New-Object System.Collections.ArrayList
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return ,$list }
+    $lines = [System.IO.File]::ReadAllLines($Path, [System.Text.Encoding]::UTF8)
+    $header = ($Columns -join "`t")
+    foreach ($line in $lines) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        if ($line -eq $header) { continue }
+        $parts = $line -split "`t"
+        $vals = @()
+        for ($i = 0; $i -lt 8; $i++) {
+            if ($i -lt $parts.Count) { $vals += [string]$parts[$i] } else { $vals += '' }
+        }
+        if ($parts.Count -gt 8) { $vals[7] = (($parts[7..($parts.Count - 1)]) -join ' ') }
+        $obj = [pscustomobject]@{
+            sha256             = $vals[0]
+            status             = $vals[1]
+            updated_at         = $vals[2]
+            file               = $vals[3]
+            verdict_short      = $vals[4]
+            verdict_file       = $vals[5]
+            google_prompt_file = $vals[6]
+            log                = $vals[7]
+        }
+        [void]$list.Add($obj)
+    }
+    return ,$list
+}
+
+function Write-State {
+    param([string]$Path, $Rows)
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add(($Columns -join "`t"))
+    foreach ($r in $Rows) {
+        $cells = @(
+            $r.sha256, $r.status, $r.updated_at, $r.file,
+            $r.verdict_short, $r.verdict_file, $r.google_prompt_file, $r.log
+        ) | ForEach-Object { ConvertTo-Cell $_ }
+        $lines.Add(($cells -join "`t"))
+    }
+    $tmp = "$Path.$PID.tmp"
+    try {
+        [System.IO.File]::WriteAllLines($tmp, $lines.ToArray(), $utf8NoBom)
+        Move-Item -LiteralPath $tmp -Destination $Path -Force
+    } finally {
+        if (Test-Path -LiteralPath $tmp) {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function New-StateRow {
+    param([string]$Sha256, [string]$FileName)
+    return [pscustomobject]@{
+        sha256             = $Sha256
+        status             = 'не скормил'
+        updated_at         = (Get-Timestamp)
+        file               = $FileName
+        verdict_short      = ''
+        verdict_file       = ''
+        google_prompt_file = ''
+        log                = ''
+    }
+}
+
+function Move-ToDir {
+    param([string]$Source, [string]$Dir)
+    $base = [System.IO.Path]::GetFileNameWithoutExtension($Source)
+    $ext = [System.IO.Path]::GetExtension($Source)
+    $dest = Join-Path $Dir ($base + $ext)
+    $i = 2
+    while (Test-Path -LiteralPath $dest) {
+        $dest = Join-Path $Dir ("{0}_{1}{2}" -f $base, $i, $ext)
+        $i++
+    }
+    Move-Item -LiteralPath $Source -Destination $dest
+    return $dest
+}
+
+function Get-UniqueFilePath {
+    param([string]$Dir, [string]$BaseName, [string]$SuffixAndExt)
+    $candidate = Join-Path $Dir ($BaseName + $SuffixAndExt)
+    $i = 2
+    while (Test-Path -LiteralPath $candidate) {
+        $candidate = Join-Path $Dir ("{0}_{1}{2}" -f $BaseName, $i, $SuffixAndExt)
+        $i++
+    }
+    return $candidate
+}
+
+function Get-RelativeToRoot {
+    param([string]$RootAbs, [string]$FullPath)
+    $prefix = $RootAbs.TrimEnd('\') + '\'
+    if ($FullPath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $FullPath.Substring($prefix.Length)
+    }
+    return $FullPath
+}
+
+function Remove-FenceLines {
+    param([string]$Text)
+    $lines = $Text -split "`r?`n"
+    $kept = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $lines) {
+        if ($line -match '^\s*```[A-Za-z0-9_+.-]*\s*$') { continue }
+        $kept.Add($line)
+    }
+    return (($kept -join "`n").Trim())
+}
+
+function Resolve-Opencode {
+    $c = Get-Command -Name 'opencode' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return $c.Source }
+    $candidate = Join-Path $env:LOCALAPPDATA 'Programs\ai.opencode.desktop\opencode-cli.exe'
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    return $null
+}
+
+# --- Подготовка каталогов и state.tsv ---
+
+if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
+    New-Item -ItemType Directory -Path $Root -Force | Out-Null
+}
+$rootFull = (Resolve-Path -LiteralPath $Root).Path
+$lockPath = Join-Path $rootFull 'feed.lock'
+$lockStream = Enter-QueueLock -LockPath $lockPath -WaitSeconds $LockWaitSeconds
+if ($null -eq $lockStream) {
+    [Console]::Error.WriteLine("Очередь занята другим процессом feed.ps1 ($lockPath).")
+    exit 75
+}
+
+try {
+foreach ($name in $Dirs) {
+    $dirPath = Join-Path $rootFull $name
+    if (-not (Test-Path -LiteralPath $dirPath -PathType Container)) {
+        New-Item -ItemType Directory -Path $dirPath -Force | Out-Null
+    }
+}
+
+$inboxDir = Join-Path $rootFull 'inbox'
+$doneDir = Join-Path $rootFull 'done'
+$failedDir = Join-Path $rootFull 'failed'
+$verdictsDir = Join-Path $rootFull 'verdicts'
+$promptsDir = Join-Path $rootFull 'prompts'
+$logsDir = Join-Path $rootFull 'logs'
+$statePath = Join-Path $rootFull 'state.tsv'
+$promptPath = Join-Path $rootFull 'agent-prompt.txt'
+
+$rows = Read-State $statePath
+if (-not (Test-Path -LiteralPath $statePath -PathType Leaf) -or (Get-Item -LiteralPath $statePath).Length -eq 0) {
+    Write-State $statePath $rows
+}
+
+$inboxFiles = @(Get-ChildItem -LiteralPath $inboxDir -File -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object Name)
+
+if ($SyncOnly) {
+    foreach ($f in $inboxFiles) {
+        $sha = Get-Sha256 $f.FullName
+        $doneRow = $rows | Where-Object { $_.sha256 -eq $sha -and $_.status -eq 'скормил' } | Select-Object -First 1
+        if ($doneRow) {
+            [void](Move-ToDir $f.FullName $doneDir)
+            continue
+        }
+        $known = $rows | Where-Object { $_.sha256 -eq $sha } | Select-Object -First 1
+        if (-not $known) {
+            $row = New-StateRow $sha $f.Name
+            [void]$rows.Add($row)
+        } else {
+            $known.file = $f.Name
+            $known.updated_at = Get-Timestamp
+        }
+    }
+    Write-State $statePath $rows
+    return
+}
+
+$promptText = $null
+if (Test-Path -LiteralPath $promptPath -PathType Leaf) {
+    $promptText = [System.IO.File]::ReadAllText($promptPath, [System.Text.Encoding]::UTF8)
+}
+
+foreach ($f in $inboxFiles) {
+    $sha = Get-Sha256 $f.FullName
+
+    # Дедупликация: уже успешно разобранный файл просто переносим в done\.
+    $doneRow = $rows | Where-Object { $_.sha256 -eq $sha -and $_.status -eq 'скормил' } | Select-Object -First 1
+    if ($doneRow) {
+        [void](Move-ToDir $f.FullName $doneDir)
+        continue
+    }
+
+    $row = $rows | Where-Object { $_.sha256 -eq $sha } | Select-Object -First 1
+    if (-not $row) {
+        $row = New-StateRow $sha $f.Name
+        [void]$rows.Add($row)
+    } else {
+        $row.file = $f.Name
+        $row.updated_at = Get-Timestamp
+    }
+    Write-State $statePath $rows
+
+    $base = [System.IO.Path]::GetFileNameWithoutExtension($f.Name)
+    $stamp = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
+    $logPath = Get-UniqueFilePath $logsDir ($stamp + '__' + $base) '.log'
+
+    if ($null -eq $promptText) {
+        $raw = "Не найден системный промт: $promptPath"
+        Write-Utf8File $logPath ("file: $($f.Name)`r`nstarted: $(Get-Timestamp)`r`n--- error ---`r`n$raw`r`n")
+        $row.status = 'ошибка(2)'
+        $row.updated_at = Get-Timestamp
+        $row.verdict_short = ''
+        $row.verdict_file = ''
+        $row.google_prompt_file = ''
+        $row.log = Get-RelativeToRoot $rootFull $logPath
+        [void](Move-ToDir $f.FullName $failedDir)
+        Write-State $statePath $rows
+        continue
+    }
+
+    $exe = Resolve-Opencode
+    if (-not $exe) {
+        $raw = "Не найден CLI opencode (ни в PATH, ни в $env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-cli.exe)"
+        Write-Utf8File $logPath ("file: $($f.Name)`r`nstarted: $(Get-Timestamp)`r`n--- error ---`r`n$raw`r`n")
+        $row.status = 'ошибка(127)'
+        $row.updated_at = Get-Timestamp
+        $row.verdict_short = ''
+        $row.verdict_file = ''
+        $row.google_prompt_file = ''
+        $row.log = Get-RelativeToRoot $rootFull $logPath
+        [void](Move-ToDir $f.FullName $failedDir)
+        Write-State $statePath $rows
+        continue
+    }
+
+    $content = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
+    $fileHeader = $promptText.TrimEnd() + "`n`n=== ВХОДНОЙ ФАЙЛ: " + $f.Name + " ==="
+    $combined = $fileHeader + "`n" + $content
+
+    # --auto не передаём: агент queue-readonly из D:\ai-queue\opencode.jsonc
+    # запрещает edit/shell/write, поэтому подтверждения не требуются.
+    $runArgs = @('run', '--agent', $Agent, '--model', $Model)
+    if ($combined.Length -gt 28000) {
+        # Обход лимита командной строки Windows: по `run --help` --file
+        # прикрепляет файл к сообщению, а не заменяет его, поэтому
+        # agent-prompt.txt остаётся текстом сообщения (маркеры сохраняются).
+        $runArgs += @('--file', $f.FullName, $fileHeader)
+        $inputMode = 'file'
+    } else {
+        $runArgs += $combined
+        $inputMode = 'inline'
+    }
+
+    $started = Get-Timestamp
+    $oldEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    Push-Location -LiteralPath $rootFull
+    try {
+        $rawLines = & $exe @runArgs 2>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { [string]$_ }
+        }
+        $code = $LASTEXITCODE
+        $raw = ($rawLines -join "`r`n")
+    } catch {
+        $raw = 'Ошибка запуска opencode: ' + $_.Exception.Message
+        $code = 1
+    } finally {
+        Pop-Location
+        $ErrorActionPreference = $oldEap
+    }
+
+    Write-Utf8File $logPath ("file: $($f.Name)`r`nstarted: $started`r`nagent: $Agent`r`nmodel: $Model`r`ninput_mode: $inputMode`r`nexit_code: $code`r`n--- output ---`r`n$raw`r`n")
+
+    $row.log = Get-RelativeToRoot $rootFull $logPath
+    $row.updated_at = Get-Timestamp
+    $row.verdict_short = ''
+    $row.verdict_file = ''
+    $row.google_prompt_file = ''
+
+    if ($code -ne 0) {
+        $row.status = "ошибка($code)"
+        [void](Move-ToDir $f.FullName $failedDir)
+        Write-State $statePath $rows
+        continue
+    }
+
+    $clean = Remove-FenceLines $raw
+    $pattern = '(?s)===VERDICT===\s*(.*?)\s*===GOOGLE_PROMPT===\s*(.*?)\s*===END==='
+    $match = [regex]::Match($clean, $pattern)
+    if (-not $match.Success) {
+        $row.status = 'НЕТ_МАРКЕРОВ'
+        [void](Move-ToDir $f.FullName $failedDir)
+        Write-State $statePath $rows
+        continue
+    }
+
+    $verdictBlock = $match.Groups[1].Value.Trim()
+    $googleBlock = $match.Groups[2].Value.Trim()
+
+    $shortLine = $verdictBlock -split "`r?`n" | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1
+    if ($null -eq $shortLine) { $shortLine = '' }
+    $row.verdict_short = ConvertTo-Cell $shortLine
+
+    $verdictPath = Get-UniqueFilePath $verdictsDir $base '.verdict.txt'
+    $verdictText = $verdictBlock + "`r`n"
+    Write-Utf8File $verdictPath $verdictText
+    $row.verdict_file = Get-RelativeToRoot $rootFull $verdictPath
+
+    if ($googleBlock -ne '' -and $googleBlock -ne '-' -and $googleBlock -ne '->') {
+        $promptOut = Get-UniqueFilePath $promptsDir $base '.google.txt'
+        $promptOutText = $googleBlock + "`r`n"
+        Write-Utf8File $promptOut $promptOutText
+        $row.google_prompt_file = Get-RelativeToRoot $rootFull $promptOut
+    } else {
+        $row.google_prompt_file = ''
+    }
+
+    $row.status = 'скормил'
+    $row.updated_at = Get-Timestamp
+    [void](Move-ToDir $f.FullName $doneDir)
+    Write-State $statePath $rows
+}
+} finally {
+    if ($null -ne $lockStream) {
+        $lockStream.Dispose()
+    }
+}
+
+
+===== FILE: test-feed.ps1 =====
+
+$ErrorActionPreference = 'Stop'
+
+$feedPath = Join-Path $PSScriptRoot 'feed.ps1'
+if (-not (Test-Path -LiteralPath $feedPath -PathType Leaf)) {
+    throw "Не найден feed.ps1: $feedPath"
+}
+
+$tokens = $null
+$parseErrors = $null
+[void][System.Management.Automation.Language.Parser]::ParseFile($feedPath, [ref]$tokens, [ref]$parseErrors)
+if ($parseErrors -and $parseErrors.Count -gt 0) {
+    throw ("Синтаксические ошибки в feed.ps1: " + $parseErrors[0].Message)
+}
+
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$tmpRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("ai-queue-test-" + [guid]::NewGuid().ToString('N'))
+$fakeBin = Join-Path $tmpRoot 'bin'
+$oldPath = $env:PATH
+$oldMode = $env:FAKE_OPENCODE_MODE
+$script:lockStream = $null
+
+function Invoke-Feed {
+    param([string[]]$FeedArgs = @())
+    $all = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $feedPath, '-Root', $tmpRoot) + $FeedArgs
+    $oldEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & powershell @all 2>&1 | Out-String
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $oldEap
+    }
+    return [pscustomobject]@{ Code = $code; Output = $output }
+}
+
+function Get-StateRows {
+    $statePath = Join-Path $tmpRoot 'state.tsv'
+    if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { return ,@() }
+    return ,@(Import-Csv -LiteralPath $statePath -Delimiter "`t" -Encoding UTF8)
+}
+
+function Assert-True {
+    param([bool]$Condition, [string]$Message)
+    if (-not $Condition) { throw $Message }
+}
+
+$fakeCmd = @'
+@echo off
+if "%FAKE_OPENCODE_MODE%"=="fail" (
+  echo fake opencode failure 1>&2
+  exit /b 1
+)
+if "%FAKE_OPENCODE_MODE%"=="prompt" (
+  echo ```text
+  echo ===VERDICT===
+  echo CLARIFY - test verdict
+  echo ===GOOGLE_PROMPT===
+  echo Ask google prompt text
+  echo ===END===
+  echo ```
+  exit /b 0
+)
+echo ```text
+echo ===VERDICT===
+echo ACCEPT - test verdict
+echo ===GOOGLE_PROMPT===
+echo -
+echo ===END===
+echo ```
+exit /b 0
+'@
+
+try {
+    New-Item -ItemType Directory -Path (Join-Path $tmpRoot 'inbox') -Force | Out-Null
+    New-Item -ItemType Directory -Path $fakeBin -Force | Out-Null
+    $env:PATH = "$fakeBin;$oldPath"
+    $env:FAKE_OPENCODE_MODE = ''
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'agent-prompt.txt'), "Тестовый системный промт`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $fakeBin 'opencode.cmd'), $fakeCmd, [System.Text.Encoding]::ASCII)
+
+    # 1. -SyncOnly регистрирует строку и не двигает файл
+    $sampleText = "Тестовый входной текст`n"
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\sample.txt'), $sampleText, $utf8NoBom)
+    $r = Invoke-Feed -FeedArgs @('-SyncOnly')
+    Assert-True ($r.Code -eq 0) ("-SyncOnly: exit=" + $r.Code + " " + $r.Output)
+    $state = Get-StateRows
+    Assert-True ($state.Count -eq 1 -and $state[0].status -eq 'не скормил') "-SyncOnly: ожидался статус 'не скормил'."
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'inbox\sample.txt')) "-SyncOnly: файл не должен уходить из inbox."
+
+    # 2. Полный прогон: markdown-обёртка, маркеры, вердикт, '-' вместо промта
+    $r = Invoke-Feed
+    Assert-True ($r.Code -eq 0) ("полный прогон: exit=" + $r.Code + " " + $r.Output)
+    $state = Get-StateRows
+    Assert-True ($state.Count -eq 1 -and $state[0].status -eq 'скормил') "ожидался статус 'скормил'."
+    Assert-True ($state[0].verdict_short -eq 'ACCEPT - test verdict') ("verdict_short: " + $state[0].verdict_short)
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'done\sample.txt')) "sample.txt не перенесён в done\."
+    $verdictPath = Join-Path $tmpRoot 'verdicts\sample.verdict.txt'
+    Assert-True (Test-Path -LiteralPath $verdictPath) "не создан verdicts\sample.verdict.txt."
+    $verdictText = [System.IO.File]::ReadAllText($verdictPath, $utf8NoBom)
+    Assert-True ($verdictText -match 'ACCEPT - test verdict') "в вердикте нет ожидаемой строки."
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $tmpRoot 'prompts\sample.google.txt'))) "при '-' промт создавать нельзя."
+    $logFile = Get-ChildItem -LiteralPath (Join-Path $tmpRoot 'logs') -Filter '*.log' | Select-Object -First 1
+    Assert-True ($null -ne $logFile) "лог не создан."
+    $logText = [System.IO.File]::ReadAllText($logFile.FullName, $utf8NoBom)
+    Assert-True ($logText -match 'input_mode: inline') "ожидался input_mode: inline."
+
+    # 3. Дубликат по SHA-256 переносится в done без новой строки state.tsv
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\dup.txt'), $sampleText, $utf8NoBom)
+    $r = Invoke-Feed
+    Assert-True ($r.Code -eq 0) ("прогон дубликата: exit=" + $r.Code)
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'done\dup.txt')) "дубликат не перенесён в done\."
+    $state = Get-StateRows
+    Assert-True ($state.Count -eq 1) "дубликат не должен добавлять строку в state.tsv."
+
+    # 4. Непустой промт сохраняется в prompts\
+    $env:FAKE_OPENCODE_MODE = 'prompt'
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\prompted.txt'), "Другой текст для промта`n", $utf8NoBom)
+    $r = Invoke-Feed
+    Assert-True ($r.Code -eq 0) ("прогон с промтом: exit=" + $r.Code)
+    $promptPath = Join-Path $tmpRoot 'prompts\prompted.google.txt'
+    Assert-True (Test-Path -LiteralPath $promptPath) "не создан prompts\prompted.google.txt."
+    $promptText = [System.IO.File]::ReadAllText($promptPath, $utf8NoBom)
+    Assert-True ($promptText -match 'Ask google prompt text') "в промте нет ожидаемого текста."
+    $state = Get-StateRows
+    $promptRow = $state | Where-Object { $_.file -eq 'prompted.txt' } | Select-Object -First 1
+    Assert-True ($null -ne $promptRow -and $promptRow.status -eq 'скормил' -and $promptRow.verdict_short -eq 'CLARIFY - test verdict') "строка prompted.txt неверна."
+
+    # 5. Ветка --file для длинного входа
+    $env:FAKE_OPENCODE_MODE = ''
+    $big = ('x' * 30000) + "`n"
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\large.txt'), $big, $utf8NoBom)
+    $r = Invoke-Feed
+    Assert-True ($r.Code -eq 0) ("прогон --file: exit=" + $r.Code + " " + $r.Output)
+    $state = Get-StateRows
+    $largeRow = $state | Where-Object { $_.file -eq 'large.txt' } | Select-Object -First 1
+    Assert-True ($null -ne $largeRow -and $largeRow.status -eq 'скормил') "large.txt не обработан."
+    $largeLogText = [System.IO.File]::ReadAllText((Join-Path $tmpRoot $largeRow.log), $utf8NoBom)
+    Assert-True ($largeLogText -match 'input_mode: file') "для длинного входа ожидался input_mode: file."
+
+    # 6. Повтор после ошибки: тот же хеш, статус ошибка -> row.file и updated_at обновляются
+    $env:FAKE_OPENCODE_MODE = 'fail'
+    $retryText = "Текст для повтора после ошибки`n"
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\retry.txt'), $retryText, $utf8NoBom)
+    $r = Invoke-Feed
+    $state = Get-StateRows
+    $retryRow = $state | Where-Object { $_.file -eq 'retry.txt' } | Select-Object -First 1
+    Assert-True ($null -ne $retryRow -and $retryRow.status -eq 'ошибка(1)') "ожидался статус ошибка(1)."
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'failed\retry.txt')) "retry.txt не перенесён в failed\."
+    Start-Sleep -Milliseconds 1100
+    $env:FAKE_OPENCODE_MODE = ''
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\retry2.txt'), $retryText, $utf8NoBom)
+    $r = Invoke-Feed
+    Assert-True ($r.Code -eq 0) ("повтор после ошибки: exit=" + $r.Code)
+    $state = Get-StateRows
+    $retryRow2 = $state | Where-Object { $_.sha256 -eq $retryRow.sha256 } | Select-Object -First 1
+    Assert-True ($null -ne $retryRow2 -and $retryRow2.status -eq 'скормил') "повтор после ошибки не стал скормил."
+    Assert-True ($retryRow2.file -eq 'retry2.txt') ("row.file не обновился: " + $retryRow2.file)
+    Assert-True ($retryRow2.updated_at -ne $retryRow.updated_at) "row.updated_at не обновился."
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'done\retry2.txt')) "retry2.txt не перенесён в done\."
+
+    # 7. Занятый lock: exit 75 и код возврата не ломается на Write-Error
+    $lockPath = Join-Path $tmpRoot 'feed.lock'
+    $script:lockStream = [System.IO.File]::Open(
+        $lockPath,
+        [System.IO.FileMode]::OpenOrCreate,
+        [System.IO.FileAccess]::ReadWrite,
+        [System.IO.FileShare]::None
+    )
+    try {
+        $r = Invoke-Feed -FeedArgs @('-SyncOnly', '-LockWaitSeconds', '0')
+        Assert-True ($r.Code -eq 75) ("при занятом lock ожидался exit 75, получено " + $r.Code)
+    } finally {
+        $script:lockStream.Dispose()
+        $script:lockStream = $null
+    }
+
+    # 8. Временные файлы state.tsv.<PID>.tmp не остаются
+    $tmpStateFiles = @(Get-ChildItem -LiteralPath $tmpRoot -Filter 'state.tsv.*.tmp' -ErrorAction SilentlyContinue)
+    Assert-True ($tmpStateFiles.Count -eq 0) ("остались временные файлы state: " + ($tmpStateFiles.Name -join ', '))
+
+    Write-Output "OK: test-feed.ps1 прошёл все проверки."
+} finally {
+    if ($null -ne $script:lockStream) {
+        $script:lockStream.Dispose()
+    }
+    $env:PATH = $oldPath
+    if ($null -eq $oldMode) {
+        Remove-Item Env:FAKE_OPENCODE_MODE -ErrorAction SilentlyContinue
+    } else {
+        $env:FAKE_OPENCODE_MODE = $oldMode
+    }
+    if (Test-Path -LiteralPath $tmpRoot) {
+        Remove-Item -LiteralPath $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}

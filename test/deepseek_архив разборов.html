@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai-queue — Анализ</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --text:#1d2125; --muted:#6b7280;
+    --accent:#2563eb;
+    --accept-bg:#e6f4ea; --accept-fg:#1e7e34; --accept-bd:#cbe6d2;
+    --clarify-bg:#fff4e5; --clarify-fg:#b26a00; --clarify-bd:#f2d9b0;
+    --reject-bg:#fdecea;  --reject-fg:#c62828; --reject-bd:#f3c4c0;
+    --other-bg:#eef0f3;   --other-fg:#4b5563; --other-bd:#d9dde3;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px;background:var(--bg);color:var(--text);
+       font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  h1{font-size:20px;margin:0 0 4px}
+  h1 code{background:#e8ecf1;padding:1px 6px;border-radius:5px;font-size:16px}
+  .sub{color:var(--muted);margin:0 0 18px;font-size:13px}
+
+  /* форма */
+  .composer{background:var(--card);border:1px solid var(--line);border-radius:10px;
+            padding:14px;margin-bottom:18px}
+  .row{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:10px}
+  label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+  input,select,textarea{font:inherit;color:var(--text);padding:7px 10px;
+    border:1px solid var(--line);border-radius:7px;background:#fff}
+  input{width:220px} select{min-width:170px}
+  textarea{width:100%;height:90px;margin:6px 0 10px;resize:vertical}
+  button{font:inherit;cursor:pointer;padding:7px 12px;border-radius:7px;
+    border:1px solid var(--line);background:#fff;color:var(--text)}
+  button:hover{background:#f0f2f5}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{background:#1d4ed8}
+  .muted{color:var(--muted);font-size:12px}
+
+  /* фильтр */
+  .filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .filters input{width:180px} .filters select{min-width:150px}
+  .filters .count{color:var(--muted);font-size:12px;margin-left:auto}
+
+  /* таблица */
+  .table-wrap{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto}
+  table{border-collapse:collapse;width:100%;min-width:1240px}
+  th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+  thead th{position:sticky;top:0;z-index:1;background:#f0f3f7;font-size:12px;
+    text-transform:uppercase;letter-spacing:.03em;color:#4b5563;white-space:nowrap}
+  tbody tr:hover{background:#fafbfc}
+  .proj-btn{all:unset;cursor:pointer;font-weight:600;color:var(--accent);background:none;border:0;padding:0}
+  .proj-btn:hover{text-decoration:underline}
+  .date{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .meta{font-size:11px;color:var(--muted);display:block;margin-top:3px;word-break:break-all}
+  .status{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+
+  /* бейджи */
+  .badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;
+    line-height:1.4;cursor:pointer;border:1px solid transparent;white-space:normal}
+  .b-accept{background:var(--accept-bg);color:var(--accept-fg);border-color:var(--accept-bd)}
+  .b-clarify{background:var(--clarify-bg);color:var(--clarify-fg);border-color:var(--clarify-bd)}
+  .b-reject{background:var(--reject-bg);color:var(--reject-fg);border-color:var(--reject-bd)}
+  .b-other{background:var(--other-bg);color:var(--other-fg);border-color:var(--other-bd)}
+  .empty{color:#9ca3af}
+  .pill{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px;
+    background:#eef0f3;color:#4b5563;margin-left:4px}
+
+  /* модалка */
+  .modal{position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;
+    align-items:center;justify-content:center;padding:24px;z-index:10}
+  .modal.hidden{display:none}
+  .modal-card{background:var(--card);border-radius:12px;width:min(920px,100%);
+    max-height:85vh;display:flex;flex-direction:column;overflow:hidden;
+    box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;
+    padding:14px 16px;border-bottom:1px solid var(--line)}
+  .modal-head h3{margin:0;font-size:16px}
+  .icon{border:0;background:none;cursor:pointer;font-size:18px;line-height:1;
+    color:var(--muted);padding:4px 6px;border-radius:6px}
+  .icon:hover{background:#f0f2f5}
+  .modal-body{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+  details{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  summary{cursor:pointer;font-weight:600}
+  pre{background:#f4f5f7;border-radius:7px;padding:10px;margin:8px 0 0;
+    white-space:pre-wrap;word-break:break-word;font-size:12.5px;
+    max-height:340px;overflow:auto}
+  .tree{font-size:12px;color:var(--muted);margin:0 0 8px;font-family:ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Очередь <code>D:\ai-queue</code> — архив разборов</h1>
+  <p class="sub">Структура: <code>Анализ\&lt;ГГММДД&gt;\Проекты\&lt;проект&gt;\{Вход, Вердикт opencode\&lt;N&gt;, Промты гугл, Анализ ИИ чатов\Анализ &lt;модель&gt;}\</code>. Данные демонстрационные.</p>
+</header>
+
+<section class="composer">
+  <div class="row">
+    <label>Папка проекта
+      <select id="project">
+        <option>docs-site</option>
+        <option>infra</option>
+        <option>audit-cache</option>
+      </select>
+    </label>
+    <label>slug
+      <input id="slug" placeholder="audit-cache">
+    </label>
+  </div>
+  <textarea id="body" placeholder="Вставьте сюда ответ из режима ИИ Google..."></textarea>
+  <div class="row">
+    <button onclick="notify('Макет: POST /api/save {project, slug, text, run:false}')">Сохранить .txt</button>
+    <button class="primary" onclick="notify('Макет: POST /api/save {project, slug, text, run:true}')">Сохранить и скормить OpenCode</button>
+    <button onclick="notify('Макет: POST /api/run')">Скормить всю очередь inbox</button>
+    <span id="msg" class="muted"></span>
+  </div>
+</section>
+
+<section class="filters">
+  <label style="flex-direction:row;align-items:center;gap:6px">
+    Проект
+    <select id="f-project" onchange="render()">
+      <option value="">все</option>
+    </select>
+  </label>
+  <label style="flex-direction:row;align-items:center;gap:6px">
+    Дата
+    <select id="f-date" onchange="render()">
+      <option value="">все</option>
+    </select>
+  </label>
+  <span class="count" id="count"></span>
+</section>
+
+<section class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Папка проекта</th>
+        <th>Дата</th>
+        <th>Вердикт Opencode</th>
+        <th>Промт гугл</th>
+        <th>Анализ deepseek</th>
+        <th>Анализ qwen</th>
+        <th>Анализ kimi</th>
+        <th>Анализ Claude</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</section>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="modal-title"></h3>
+      <button class="icon" onclick="closeModal()" aria-label="Закрыть">✕</button>
+    </div>
+    <div id="modal-body" class="modal-body"></div>
+  </div>
+</div>
+
+<script>
+/* ---------- модели ---------- */
+const MODELS = [
+  { key:'deepseek', label:'deepseek', folder:'Анализ deepseek' },
+  { key:'qwen',     label:'qwen',     folder:'Анализ qwen'     },
+  { key:'kimi',     label:'kimi',     folder:'Анализ kimi'     },
+  { key:'claude',   label:'Claude',   folder:'Анализ Claude'   }
+];
+
+/* ---------- демо-данные ----------
+   Одна запись = один входной файл в архиве:
+   Анализ\<dateKey>\Проекты\<project>\...
+   opencode: массив прогонов (папки Вердикт opencode\<N>\)
+   models:   словарь по ключам моделей
+------------------------------------ */
+const DATA = [
+  {
+    dateKey:'261225', date:'25.12.2026 07:43',
+    project:'docs-site',
+    base:'2026-12-25_001__check-extdir',
+    status:'скормил',
+    opencode:[
+      { n:1, verdict:'ПРИНЯТЬ — external_directory: deny не мешает ветке --file',
+        text:'===VERDICT===\nПРИНЯТЬ — external_directory: deny не мешает ветке --file\n\nПодтверждено / полезно:\n- живой прогон 38 886 символов, exit 0, input_mode: file\n\nПротиворечия, дубли и риски:\n- не выявлено\n\nНе проверено:\n- поведение при обновлении OpenCode CLI\n===GOOGLE_PROMPT===\n-\n===END===',
+        log:'Анализ/261225/Проекты/docs-site/Вердикт opencode/1/2026-12-25_001__check-extdir.log' }
+    ],
+    prompt:{ exists:false },
+    models:{
+      deepseek:{ verdict:'ПРИНЯТЬ — 38 886 символов, exit 0',
+        text:'ПРИНЯТЬ — 38 886 символов, exit 0\n\nПодтверждено: ветка --file отработала, маркеры разобраны.\nРиски: не выявлено.\nНе проверено: время прогона.' },
+      qwen:{ verdict:'УТОЧНИТЬ — не хватает замера времени',
+        text:'УТОЧНИТЬ — не хватает замера времени\n\nПолезно: подтверждён exit 0.\nНе проверено: длительность прогона, лимит 600 с в ui.py.' },
+      kimi:{ verdict:'ПРИНЯТЬ — маркеры разобраны',
+        text:'ПРИНЯТЬ — маркеры разобраны\n\nПодтверждено: verdict и google prompt извлечены.\nРиски: нет.' },
+      claude:{ verdict:'ОТКЛОНИТЬ — дубль P1.003',
+        text:'ОТКЛОНИТЬ — дубль P1.003\n\nПричина: утверждение уже закрыто в «Что сделано.txt».' }
+    }
+  },
+  {
+    dateKey:'261225', date:'25.12.2026 08:10',
+    project:'infra',
+    base:'2026-12-25_002__audit-cache',
+    status:'частично',
+    opencode:[
+      { n:1, verdict:'УТОЧНИТЬ — не указаны границы кэша',
+        text:'===VERDICT===\nУТОЧНИТЬ — не указаны границы кэша\n\nПодтверждено / полезно:\n- идея кэша для повторных прогонов\n\nПротиворечия, дубли и риски:\n- не описано, как инвалидируется state.tsv\n\nНе проверено:\n- замер на реальном inbox\n===GOOGLE_PROMPT===\nКонтекст: очередь D:\\ai-queue, кэш по SHA-256.\nВопросы:\n1. Где хранить кэш: state.tsv или отдельный файл?\n2. Как инвалидировать при смене agent-prompt.txt?\n3. Что делать с дублями по SHA?\n4. Какие метрики снимать?\n5. Нужен ли TTL?\n===END===',
+        log:'Анализ/261225/Проекты/infra/Вердикт opencode/1/2026-12-25_002__audit-cache.log' },
+      { n:2, verdict:'ПРИНЯТЬ — после уточнения границ',
+        text:'===VERDICT===\nПРИНЯТЬ — после уточнения границ\n\nПодтверждено / полезно:\n- границы заданы явно\n\nПротиворечия, дубли и риски:\n- не выявлено\n\nНе проверено:\n- нет\n===GOOGLE_PROMPT===\n-\n===END===',
+        log:'Анализ/261225/Проекты/infra/Вердикт opencode/2/2026-12-25_002__audit-cache.log' }
+    ],
+    prompt:{ exists:true,
+      text:'Контекст: очередь D:\\ai-queue, кэш по SHA-256.\nВопросы:\n1. Где хранить кэш: state.tsv или отдельный файл?\n2. Как инвалидировать при смене agent-prompt.txt?\n3. Что делать с дублями по SHA?\n4. Какие метрики снимать?\n5. Нужен ли TTL?' },
+    models:{
+      deepseek:{ verdict:'ПРИНЯТЬ — идея полезна',
+        text:'ПРИНЯТЬ — идея полезна\n\nПодтверждено: кэш по SHA-256 уже частично есть в state.tsv.' },
+      qwen: null,
+      kimi:{ verdict:'УТОЧНИТЬ — нет инвалидации',
+        text:'УТОЧНИТЬ — нет инвалидации\n\nНе проверено: поведение при изменении agent-prompt.txt.' },
+      claude:{ verdict:'ПРИНЯТЬ — согласуется с дедупликацией',
+        text:'ПРИНЯТЬ — согласуется с дедупликацией\n\nПодтверждено: feed.ps1 уже переносит дубли в done\\ без вызова LLM.' }
+    }
+  },
+  {
+    dateKey:'261224', date:'24.12.2026 22:15',
+    project:'audit-cache',
+    base:'2026-12-24_001__broken',
+    status:'ошибка(1)',
+    opencode:[],
+    prompt:{ exists:false },
+    models:{ deepseek:null, qwen:null, kimi:null, claude:null }
+  }
+];
+
+/* ---------- утилиты ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const verClass = t => {
+  if (!t) return 'b-other';
+  t = t.trim();
+  if (t.startsWith('ПРИНЯТЬ'))   return 'b-accept';
+  if (t.startsWith('УТОЧНИТЬ'))  return 'b-clarify';
+  if (t.startsWith('ОТКЛОНИТЬ')) return 'b-reject';
+  return 'b-other';
+};
+const badgeHtml = (text, onclick) =>
+  `<span class="badge ${verClass(text)}" onclick="${onclick}">${esc(text)}</span>`;
+
+/* ---------- фильтры ---------- */
+function fillFilters(){
+  const projects = [...new Set(DATA.map(r => r.project))].sort();
+  const dates = [...new Set(DATA.map(r => r.dateKey))].sort().reverse();
+  const fp = document.getElementById('f-project');
+  const fd = document.getElementById('f-date');
+  projects.forEach(p => fp.insertAdjacentHTML('beforeend', `<option>${esc(p)}</option>`));
+  dates.forEach(d => fd.insertAdjacentHTML('beforeend', `<option>${esc(d)}</option>`));
+}
+
+/* ---------- рендер таблицы ---------- */
+function render(){
+  const fp = document.getElementById('f-project').value;
+  const fd = document.getElementById('f-date').value;
+  const rows = DATA.filter(r => (!fp || r.project === fp) && (!fd || r.dateKey === fd));
+  document.getElementById('count').textContent = `строк: ${rows.length} из ${DATA.length}`;
+
+  const tb = document.getElementById('rows');
+  tb.innerHTML = '';
+  if (!rows.length){
+    tb.innerHTML = `<tr><td colspan="8" class="empty" style="padding:22px">Нет записей под фильтр</td></tr>`;
+    return;
+  }
+
+  rows.forEach((r) => {
+    const tr = document.createElement('tr');
+    const idx = DATA.indexOf(r);
+
+    /* 1. Папка проекта */
+    tr.insertAdjacentHTML('beforeend', `
+      <td>
+        <button class="proj-btn" onclick="openDetail(${idx})">${esc(r.project)}</button>
+        <span class="meta">${esc(r.base)}</span>
+      </td>`);
+
+    /* 2. Дата */
+    tr.insertAdjacentHTML('beforeend', `
+      <td class="date">${esc(r.date)}
+        <span class="status">${esc(r.status)}</span>
+      </td>`);
+
+    /* 3. Вердикт Opencode — может быть несколько N */
+    let ocHtml = '<span class="empty">—</span>';
+    if (r.opencode.length){
+      const last = r.opencode[r.opencode.length - 1];
+      const pills = r.opencode.length > 1 ? `<span class="pill">×${r.opencode.length}</span>` : '';
+      ocHtml = `<span class="badge ${verClass(last.verdict)}"
+                 onclick="openOpencode(${idx})">${esc(last.verdict)}</span>${pills}`;
+    } else {
+      ocHtml = '<span class="empty">НЕТ_МАРКЕРОВ</span>';
+    }
+    tr.insertAdjacentHTML('beforeend', `<td>${ocHtml}</td>`);
+
+    /* 4. Промт гугл */
+    const ph = r.prompt.exists
+      ? `<button class="badge b-other" style="cursor:pointer;border:1px solid var(--other-bd)"
+                 onclick="openPrompt(${idx})">открыть</button>`
+      : '<span class="empty">—</span>';
+    tr.insertAdjacentHTML('beforeend', `<td>${ph}</td>`);
+
+    /* 5–8. Анализы моделей */
+    MODELS.forEach(m => {
+      const a = r.models[m.key];
+      const cell = a ? badgeHtml(a.verdict, `openModel(${idx},'${m.key}')`)
+                     : '<span class="empty">—</span>';
+      tr.insertAdjacentHTML('beforeend', `<td>${cell}</td>`);
+    });
+
+    tb.appendChild(tr);
+  });
+}
+
+/* ---------- модалка ---------- */
+const modal = document.getElementById('modal');
+const modalTitle = document.getElementById('modal-title');
+const modalBody = document.getElementById('modal-body');
+const pre = t => `<pre>${esc(t)}</pre>`;
+
+function showModal(title, html){ modalTitle.textContent = title; modalBody.innerHTML = html; modal.classList.remove('hidden'); }
+function closeModal(){ modal.classList.add('hidden'); }
+
+/* Путь к папке проекта в архиве */
+function archiveRoot(r){ return `Анализ\\${r.dateKey}\\Проекты\\${r.project}`; }
+
+/* Все артефакты строки */
+function openDetail(i){
+  const r = DATA[i];
+  let html = `<p class="tree">${esc(archiveRoot(r))}\\</p>`;
+
+  html += `<details open><summary>Вход\\${esc(r.base)}.txt</summary>
+             <p class="muted">Исходный текст из Google-режима. Здесь не рендерится в макете.</p>
+           </details>`;
+
+  html += `<details><summary>Вердикт opencode\\&lt;N&gt;\\ (${r.opencode.length})</summary>`;
+  if (r.opencode.length){
+    r.opencode.forEach(o => {
+      html += `<div style="margin:6px 0">
+                 <span class="pill">N=${o.n}</span>
+                 <span class="badge ${verClass(o.verdict)}">${esc(o.verdict)}</span>
+                 ${pre(o.text)}
+                 <p class="meta">лог: ${esc(o.log)}</p>
+               </div>`;
+    });
+  } else {
+    html += `<p class="muted">Вердиктов нет.</p>`;
+  }
+  html += `</details>`;
+
+  html += `<details><summary>Промты гугл\\</summary>${
+    r.prompt.exists ? pre(r.prompt.text) : '<p class="muted">промт не создан (блок «-»)</p>'}</details>`;
+
+  MODELS.forEach(m => {
+    const a = r.models[m.key];
+    html += `<details><summary>${esc(m.folder)}\\</summary>${
+      a ? pre(a.text) : '<p class="muted">анализ не запускался</p>'}</details>`;
+  });
+
+  showModal(`Все артефакты — ${r.project}`, html);
+}
+
+/* Вердикт(ы) OpenCode */
+function openOpencode(i){
+  const r = DATA[i];
+  let html = `<p class="tree">${esc(archiveRoot(r))}\\Вердикт opencode\\</p>`;
+  if (!r.opencode.length){ html += '<p class="muted">Вердиктов нет.</p>'; }
+  r.opencode.forEach(o => {
+    html += `<details ${o === r.opencode[r.opencode.length-1] ? 'open' : ''}>
+               <summary>N=${o.n} — ${esc(o.verdict)}</summary>
+               ${pre(o.text)}
+               <p class="meta">лог: ${esc(o.log)}</p>
+             </details>`;
+  });
+  showModal(`Вердикт Opencode — ${r.project}`, html);
+}
+
+/* Промт Google */
+function openPrompt(i){
+  const r = DATA[i];
+  showModal(`Промт Google — ${r.project}`, pre(r.prompt.text));
+}
+
+/* Анализ одной модели */
+function openModel(i, key){
+  const r = DATA[i];
+  const a = r.models[key];
+  if (!a) return;
+  const m = MODELS.find(x => x.key === key);
+  showModal(`${m.label} — ${r.project}`,
+    `<p class="tree">${esc(archiveRoot(r))}\\Анализ ИИ чатов\\${esc(m.folder)}\\${esc(r.base)}.txt</p>${pre(a.text)}`);
+}
+
+/* ---------- заглушки кнопок ---------- */
+function notify(text){
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  clearTimeout(notify._t);
+  notify._t = setTimeout(() => el.textContent = '', 4000);
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+fillFilters();
+render();
+</script>
+</body>
+</html>
