@@ -104,13 +104,22 @@ try {
     $logText = [System.IO.File]::ReadAllText($logFile.FullName, $utf8NoBom)
     Assert-True ($logText -match 'input_mode: inline') "ожидался input_mode: inline."
 
-    # 3. Дубликат по SHA-256 переносится в done без новой строки state.tsv
+    # 3. Дубликат по SHA-256: ссылка на существующие файлы без вызова LLM
+    $env:FAKE_OPENCODE_MODE = 'fail'
     [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\dup.txt'), $sampleText, $utf8NoBom)
     $r = Invoke-Feed
-    Assert-True ($r.Code -eq 0) ("прогон дубликата: exit=" + $r.Code)
+    Assert-True ($r.Code -eq 0) ("прогон дубликата: exit=" + $r.Code + " " + $r.Output)
     Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'done\dup.txt')) "дубликат не перенесён в done\."
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $tmpRoot 'failed\dup.txt'))) "дубликат не должен уходить в failed\."
     $state = Get-StateRows
-    Assert-True ($state.Count -eq 1) "дубликат не должен добавлять строку в state.tsv."
+    Assert-True ($state.Count -eq 2) "дубликат должен добавлять строку-ссылку в state.tsv."
+    $dupRow = $state | Where-Object { $_.file -eq 'dup.txt' } | Select-Object -First 1
+    Assert-True ($null -ne $dupRow -and $dupRow.status -eq 'скормил') "строка dup.txt должна быть скормил."
+    Assert-True ($dupRow.verdict_file -eq 'verdicts\sample.verdict.txt') ("дубль не ссылается на вердикт: " + $dupRow.verdict_file)
+    Assert-True ($dupRow.verdict_short -eq 'ACCEPT - test verdict') "дубль не сохранил verdict_short."
+    Assert-True ($dupRow.google_prompt_file -eq '') "у sample.txt не должно быть промта."
+    Assert-True ($dupRow.log -match '^logs\\') ("дубль не сохранил ссылку на лог: " + $dupRow.log)
+    $env:FAKE_OPENCODE_MODE = ''
 
     # 4. Непустой промт сохраняется в prompts\
     $env:FAKE_OPENCODE_MODE = 'prompt'
@@ -136,6 +145,30 @@ try {
     Assert-True ($null -ne $largeRow -and $largeRow.status -eq 'скормил') "large.txt не обработан."
     $largeLogText = [System.IO.File]::ReadAllText((Join-Path $tmpRoot $largeRow.log), $utf8NoBom)
     Assert-True ($largeLogText -match 'input_mode: file') "для длинного входа ожидался input_mode: file."
+
+    # 5б. -OnlyFile и дубль в другом раунде: чужой файл не трогается, вердикт и промт наследуются
+    $stateBefore = Get-StateRows
+    $env:FAKE_OPENCODE_MODE = 'fail'
+    $roundDupText = "Другой текст для промта`n"
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\round2__2.txt'), $roundDupText, $utf8NoBom)
+    $foreignText = "Чужой файл не для этого запуска`n"
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\foreign.txt'), $foreignText, $utf8NoBom)
+    $r = Invoke-Feed -FeedArgs @('-OnlyFile', 'round2__2.txt')
+    Assert-True ($r.Code -eq 0) ("дубль другого раунда: exit=" + $r.Code + " " + $r.Output)
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'done\round2__2.txt')) "round2__2.txt не перенесён в done\."
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'inbox\foreign.txt')) "-OnlyFile обработал чужой файл inbox\."
+    $state = Get-StateRows
+    Assert-True ($state.Count -eq ($stateBefore.Count + 1)) ("ожидалась одна новая строка state.tsv, было " + $stateBefore.Count + ", стало " + $state.Count)
+    $foreignRow = $state | Where-Object { $_.file -eq 'foreign.txt' } | Select-Object -First 1
+    Assert-True ($null -eq $foreignRow) "чужой файл попал в state.tsv."
+    $roundRow = $state | Where-Object { $_.file -eq 'round2__2.txt' } | Select-Object -First 1
+    Assert-True ($null -ne $roundRow -and $roundRow.status -eq 'скормил') "round2__2.txt не скормил."
+    Assert-True ($roundRow.verdict_file -eq $promptRow.verdict_file) "дубль раунда не унаследовал вердикт."
+    Assert-True ($roundRow.google_prompt_file -eq 'prompts\prompted.google.txt') ("дубль раунда не унаследовал промт: " + $roundRow.google_prompt_file)
+    Assert-True ($roundRow.log -eq $promptRow.log) "дубль раунда не унаследовал лог."
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $tmpRoot 'verdicts\round2__2.verdict.txt'))) "дубль не должен вызывать LLM и плодить вердикт."
+    Remove-Item -LiteralPath (Join-Path $tmpRoot 'inbox\foreign.txt') -Force
+    $env:FAKE_OPENCODE_MODE = ''
 
     # 6. Повтор после ошибки: тот же хеш, статус ошибка -> row.file и updated_at обновляются
     $env:FAKE_OPENCODE_MODE = 'fail'

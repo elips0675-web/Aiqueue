@@ -24,8 +24,8 @@
 статус `скормил`): по одному файлу в `done/`, `verdicts/`, `logs/`; `inbox/`,
 `failed/`, `prompts/` пусты; `state.tsv` — 1 строка данных. `feed.lock` —
 пустой файл (остаётся после запуска `feed.ps1`). В `Что доделать.txt` открыто
-6 пунктов (`открыто / закрыто: 6 / 13`: P1.011–P1.014, P2.001–P2.002), в
-`Что сделано.txt` — 13 записей (AQ-001–AQ-003, P1.001–P1.010).
+2 пункта (`открыто / закрыто: 2 / 17`: P2.001–P2.002), в
+`Что сделано.txt` — 17 записей (AQ-001–AQ-003, P1.001–P1.014).
 
 ## 1. Назначение
 
@@ -57,16 +57,16 @@
 
 | Файл | Роль |
 |---|---|
-| `feed.ps1` | Раздатчик очереди (Windows PowerShell 5.1, UTF-8 с BOM), 13 760 байт |
-| `test-feed.ps1` | Автотест очереди с подменным `opencode.cmd` (UTF-8 с BOM), 10 300 байт, 195 строк |
-| `agent-prompt.txt` | Системный промт разбора (UTF-8 без BOM), 3 710 байт, 31 строка |
-| `opencode.jsonc` | Проектный конфиг OpenCode: агент `queue-readonly` с запретами |
-| `ui.py` | Локальный веб-интерфейс: архив разборов (`/`) и очередь (`/queue`), Python 3, stdlib, 42 909 байт, 1 063 строки |
+| `feed.ps1` | Раздатчик очереди (Windows PowerShell 5.1, UTF-8 с BOM), 14 893 байт, 405 строк: `-OnlyFile`, строка-ссылка для дубля SHA-256 |
+| `test-feed.ps1` | Автотест очереди с подменным `opencode.cmd` (UTF-8 с BOM), 13 669 байт, 228 строк |
+| `agent-prompt.txt` | Системный промт разбора (UTF-8 без BOM), 4 022 байт, 31 строка: путь к `mcp-kb-server.mjs` и инструменты MCP |
+| `opencode.jsonc` | Проектный конфиг OpenCode: агент `queue-readonly` с запретами и MCP-сервер `mcp-kb` |
+| `ui.py` | Локальный веб-интерфейс: архив разборов (`/`), очередь (`/queue`), вложенные раунды и API раундов, Python 3, stdlib, 66 028 байт, 1 633 строки |
 | `start-ui.cmd` | Запуск `ui.py` из `D:\ai-queue`, 56 байт |
-| `README.md` | Правила, структура, команды, API, «Ведение документации», 8 040 байт, 105 строк |
-| `Что доделать.txt` | Бэклог: только открытые пункты (сейчас 6: P1.011–P1.014, P2.001–P2.002) |
-| `Что сделано.txt` | Журнал закрытых фактов с доказательствами (13 записей) |
-| `.gitignore` | Скрывает runtime-данные, `feed.lock`, `state.tsv.*.tmp`, `Анализ/`, `__pycache__/` |
+| `README.md` | Правила, структура, команды, API раундов, MCP, «Ведение документации», 10 933 байт, 137 строк |
+| `Что доделать.txt` | Бэклог: только открытые пункты (сейчас 2: P2.001–P2.002) |
+| `Что сделано.txt` | Журнал закрытых фактов с доказательствами (17 записей) |
+| `.gitignore` | Скрывает runtime-данные, `queue-map.json`, `feed.lock`, `state.tsv.*.tmp`, `Анализ/`, `__pycache__/` |
 | `tools/build-test-snapshot.py` | Генератор этого снимка, `--check` проверяет актуальность (в тела файлов не входит); git-метаданные — только ветка, без `commit`/`dirty`, поэтому проверка не ломается после коммитов |
 | `test/snapshot-manifest.json` | Машинное описание снимка: 10 источников, исключения, покрытие, выходы, SHA-256 |
 
@@ -76,9 +76,11 @@
 внешний образец, в сборку снимка не входит; рабочий экран реализован в `ui.py`.
 В архиве есть пользовательские данные: проекты `Ai queue`, `Elv Landing`,
 `Elv test`, `info-main`; в `Ai queue\Промты гугл\1\1.txt` (33 784 байта) и
-`2.txt` (10 472 байта) лежат сторонние ответы ИИ, которые текущий парсер
-плоских промтов не показывает (вложенные раунды — P1.011–P1.013). `План.txt`
-в корне в источники снимка не входит и указан в `excluded[]`.
+`2.txt` (10 472 байта) лежат сторонние ответы ИИ. Сейчас `ui.py` показывает
+вложенные раунды: `Ai queue` — четыре строки round=1 (base=1..4), base=1 со
+статусом «скормил» (вердикт из `Вердикт opencode\1\1.txt`), base=2..4 —
+«ждёт Opencode»; плоский `info-main` (`2026-12-25_001__note`) остаётся одной
+строкой. `План.txt` в корне в источники снимка не входит и указан в `excluded[]`.
 
 Runtime-папки `inbox\`, `done\`, `failed\`, `verdicts\`, `prompts\`, `logs\`
 создаются `feed.ps1` и в снимок не входят. Сейчас в `done\`, `verdicts\`,
@@ -90,7 +92,8 @@ Runtime-папки `inbox\`, `done\`, `failed\`, `verdicts\`, `prompts\`, `logs\
 
 ## 3. `feed.ps1` — как работает
 
-Параметры: `-Root` (по умолчанию `D:\ai-queue`), `-SyncOnly`, `-Agent`
+Параметры: `-Root` (по умолчанию `D:\ai-queue`), `-SyncOnly`, `-OnlyFile`
+(имя `.txt` в `inbox\`, иначе обрабатываются все), `-Agent`
 (`queue-readonly`), `-Model` (`opencode/deepseek-v4.1-flash-free`),
 `-LockWaitSeconds` (по умолчанию 30).
 
@@ -101,15 +104,19 @@ Runtime-папки `inbox\`, `done\`, `failed\`, `verdicts\`, `prompts\`, `logs\
    Снимает блокировку в `finally` после работы; тело скрипта обёрнуто в `try`.
 2. Создаёт каталоги `inbox`, `done`, `failed`, `verdicts`, `prompts`, `logs`;
    при отсутствии или нулевом размере `state.tsv` пишет шапку из 8 колонок.
-3. `-SyncOnly`: для каждого `.txt` из `inbox\` считает SHA-256; если в
-   `state.tsv` уже есть строка с тем же хешем и статусом `скормил`, переносит
-   файл в `done\`; иначе при отсутствии строки с этим хешем добавляет строку
+3. `-SyncOnly`: для каждого `.txt` из `inbox\` (или только `-OnlyFile`; без
+   `-OnlyFile` — все) считает SHA-256; если в
+   `state.tsv` уже есть строка с тем же хешем и статусом `скормил`, добавляет
+   строку-ссылку (`status=скормил`, те же `verdict_short`, `verdict_file`,
+   `google_prompt_file`, `log`) и переносит файл в `done\`; иначе при
+   отсутствии строки с этим хешем добавляет строку
    со статусом `не скормил`, а у существующей строки обновляет `file` и
    `updated_at`. LLM не вызывается. `state.tsv` переписывается целиком через
    временный файл `state.tsv.<PID>.tmp` (`WriteAllLines` UTF-8 без BOM), затем
    `Move-Item -Force`; временный файл удаляется в `finally` при сбое.
-4. Полный прогон: перебирает `inbox\*.txt` по имени. Дубликат с известным
-   `скормил` переносится в `done\` без вызова LLM. Для остальных берёт строку
+4. Полный прогон: перебирает `inbox\*.txt` по имени (с `-OnlyFile` — только
+   совпавшее имя). Дубликат с известным `скормил` получает строку-ссылку и
+   переносится в `done\` без вызова LLM. Для остальных берёт строку
    по хешу (обновляя `file`/`updated_at`) или создаёт `не скормил` и сразу
    сохраняет `state.tsv`.
 5. Проверяет наличие `agent-prompt.txt`: нет — статус `ошибка(2)`, лог с
@@ -151,11 +158,14 @@ Runtime-папки `inbox\`, `done\`, `failed\`, `verdicts\`, `prompts\`, `logs\
 Проверки: синтаксис `feed.ps1` через `Parser::ParseFile`; `-SyncOnly` создаёт
 строку `не скормил` и не двигает файл; полный прогон снимает markdown-обёртку,
 разбирает маркеры, создаёт вердикт, при `-` не создаёт промт (`input_mode:
-inline`); дубликат по SHA-256 уходит в `done\` без новой строки; непустой
+inline`); дубликат по SHA-256 уходит в `done\` без вызова LLM и получает
+строку-ссылку на существующие вердикт/промт/лог; непустой
 промт сохраняется в `prompts\`; длинный вход (> 28 000 символов) идёт по
-`--file` (`input_mode: file`); повтор после ошибки (`ошибка(1)`) обновляет
-`file` и `updated_at`; занятый `feed.lock` даёт exit 75; временные
-`state.tsv.<PID>.tmp` не остаются.
+`--file` (`input_mode: file`); `-OnlyFile` обрабатывает только указанный файл
+(чужой файл в `inbox\` остаётся и в `state.tsv` не попадает), дубль в другом
+раунде наследует `verdict_file`/`google_prompt_file`/`log` без вызова LLM;
+повтор после ошибки (`ошибка(1)`) обновляет `file` и `updated_at`; занятый
+`feed.lock` даёт exit 75; временные `state.tsv.<PID>.tmp` не остаются.
 
 ## 5. `ui.py` — локальный веб-интерфейс
 
@@ -250,6 +260,10 @@ Python 3.14.6, только стандартная библиотека. Слу�
 websearch, browser, skill, subagent, question, `external_directory`; отдельно
 `deny` на чтение `*.env` и `*.env.*`.
 
+Подключён read-only MCP-сервер базы знаний `mcp-kb` (`type: local`,
+`command: ["node", "D:/info-main/00-Общее/tools/mcp-kb-server.mjs"]`,
+`enabled: true`); `opencode mcp list` показывает `mcp-kb connected`.
+
 Важно: `feed.ps1` сам читает входной файл (PowerShell), а агенту передаёт
 текст или `--file` как вложение, поэтому `external_directory: deny` не мешает
 ветке `--file`; живая проверка P1.003 на файле 38 886 символов прошла с
@@ -305,13 +319,55 @@ websearch, browser, skill, subagent, question, `external_directory`; отдел�
   `feed.lock`, `state.tsv.*.tmp`, фоновые задачи и `/api/job`;
   `python -B tools\build-test-snapshot.py` — exit 0,
   `python -B tools\build-test-snapshot.py --check` — exit 0.
-- Открытые пункты `P1.011–P1.014`, `P2.001–P2.002` не реализовывались и не
-  проверялись; они перечислены в `Что доделать.txt`.
+- `P1.011` — `ui.py`: HTTP-прогон без LLM на временном `AI_QUEUE_ROOT` —
+  ALL PASS: `/api/archive` показывает вложенные раунды (`Ai queue`: round=1
+  base=1 `скормил` с вердиктом `УТОЧНИТЬ` и анализом deepseek, base=2
+  `ждёт Opencode` с входом из `Промты гугл\1\2.txt`), пустой файл строку не
+  создаёт, плоский `info-main` (`note`, `round=None`) остался одной строкой;
+  реальный `/api/archive` на `D:\ai-queue`: проекты `Ai queue`, `Elv Landing`,
+  `Elv test`, `info-main`, у `Ai queue` round=1 base=1..4; JS обоих экранов
+  `node --check` — exit 0 (в JS исправлены `\\` в путях).
+- `P1.012` — `ui.py`: HTTP-прогон без LLM с подменным `opencode.cmd` —
+  `POST /api/round/prompt` (400 на пустой текст/неверный раунд, 200 на
+  сохранение `Промты гугл\<N>\<base>.txt`), `/api/round/analysis` (400 на
+  неверную модель, 200), `/api/round/next` (создан
+  `Промты гугл\3\3.txt`), `/api/round/run` — 202, повторный запуск — 409,
+  `/api/job` после завершения: `exit=0`, `verdict_short CLARIFY`,
+  `google_prompt`, статус `скормил`; файлы `Вердикт opencode\1\2.verdict.txt`,
+  `2.google.txt`, `2.log` созданы; `py_compile ui.py` — exit 0.
+- `P1.013` — `ui.py`/`feed.ps1`: `test-feed.ps1` — exit 0 (сценарий 5б
+  `-OnlyFile round2__2.txt`: чужой `inbox\foreign.txt` не обработан и в
+  `state.tsv` не попал; дубль при `FAKE_OPENCODE_MODE=fail` унаследовал
+  `verdict_file`/`google_prompt_file`/`log` без вызова LLM); HTTP-прогон:
+  чужой `inbox\foreign_keep.txt` остался, `queue-map.json` очищен до `{}`,
+  дубль нового раунда при `fail` всё равно 202/exit 0 и скопировал
+  `Вердикт opencode\2\2.verdict.txt|.google.txt|.log`; `state.tsv` в
+  `D:\ai-queue` побайтово не изменился.
+- `P1.014` — `opencode.jsonc`/`agent-prompt.txt`: добавлен блок `mcp`
+  (`mcp-kb`), `agents.queue-readonly` не изменён; `node
+  "D:\info-main\00-Общее\tools\mcp-kb-server.mjs" --self-test` — 64/64 ok,
+  exit 0; `opencode mcp list` — `mcp-kb connected`, exit 0; живой прогон
+  `feed.ps1` на временном `-Root` с реальным LLM — exit 0 за 22 с: в логе
+  вызовы `tools["mcp-kb"]` (`search_docs`, `get_doc`, `related_docs`,
+  `list_docs`), прямое чтение файла отклонено `external_directory`, вердикт
+  `ПРИНЯТЬ`, фразы «поиск по базе не вызывался» нет; временные файлы удалены,
+  `state.tsv` в `D:\ai-queue` не менялся.
+- Открытые пункты `P2.001–P2.002` не реализовывались и не проверялись; они
+  перечислены в `Что доделать.txt`.
+
+Проверено: `test-feed.ps1` — exit 0 («OK: test-feed.ps1 прошёл все
+проверки.»); HTTP-прогон без LLM `ui.py` — ALL PASS; JS обоих экранов
+`node --check` — exit 0; `py_compile ui.py` — exit 0; `opencode.jsonc` — валиден и
+с блоком `mcp`; `--self-test` MCP-сервера — 64/64 ok; живой прогон `feed.ps1` с
+LLM на временном `-Root` — exit 0, MCP-инструменты вызваны. Не проверено:
+реальный клик буфера обмена и визуальный рендер в браузере, живой прогон
+именно в `D:\ai-queue` (после очистки).
 
 ## 8. Замеченные особенности и вопросы для аудита
 
 - Кнопка «Скормить всю очередь inbox» запускает полный `feed.ps1`, который
-  обрабатывает **все** `.txt` из `inbox\`, а не один следующий файл.
+  обрабатывает **все** `.txt` из `inbox\`, а не один следующий файл (кнопки
+  раунда используют `-OnlyFile`).
 - «Сохранить .txt и отметить в state.tsv» дополнительно вызывает
   `feed.ps1 -SyncOnly`, то есть создаёт строку `не скормил`, а не только
   сохраняет файл.
@@ -334,22 +390,19 @@ websearch, browser, skill, subagent, question, `external_directory`; отдел�
   через временный файл), а `feed.ps1` читает `inbox\*.txt` без общей с ним
   блокировки — возможна гонка при записи и одновременном прогоне (лок
   `feed.lock` защищает только два `feed.ps1`).
-- Парсер архива понимает только плоские `Промты гугл\<base>.google.txt` и
-  `Анализ ИИ чатов\Анализ <модель>\<base>.txt`; вложенные папки `Промты гугл\1\`
-  с `1.txt` и `2.txt` (проект `Ai queue`) не отображаются в таблице; запланировано
-  в P1.011–P1.013.
+- Парсер архива понимает и плоскую схему (`Промты гугл\<base>.google.txt`,
+  `Анализ ИИ чатов\Анализ <модель>\<base>.txt`), и вложенные раунды
+  (`Промты гугл\<N>\<base>.txt`, `Вердикт opencode\<N>\<base>.verdict.txt|
+  .txt|.log|.google.txt`, `Анализ ИИ чатов\Анализ <модель>\<base>.txt`).
 - Название `Промты гугл` неоднозначно: в плоской схеме
   `Промты гугл\<base>.google.txt` — это промт от OpenCode для Google, а в
-  ручном архиве `Промты гугл\<N>\*.txt` — ответы Google для OpenCode; в раундах
-  это нужно развести явно.
-- MCP-сервер базы знаний в `opencode.jsonc` не подключён (блока `mcp` нет), а
-  файла `D:\info-main\tools\mcp-kb\server.py` не существует; реальный сервер —
-  `D:\info-main\00-Общее\tools\mcp-kb-server.mjs` (Node.js, инструменты
-  `search_docs`/`get_doc`/`list_docs`/`related_docs`/`check_project`), его
-  `--self-test` 64/64. `agent-prompt.txt` указывает каталог `tools/mcp-kb`
-  вместо файла и не называет инструменты; подключение — P1.014.
+  ручном архиве `Промты гугл\<N>\*.txt` — ответы Google для OpenCode; в
+  раундах это разведено разными полями (`prompt` и `input`).
+- Связь файла `inbox\` с проектом и раундом хранится в runtime-файле
+  `queue-map.json` (в `.gitignore`); без записи в нём файл попадает только в
+  `state.tsv`/`verdicts\`, но не в архив.
 - `agent-prompt.txt` описывает разбор «одного входящего .txt», тогда как
-  `feed.ps1` за прогон обрабатывает все файлы `inbox\`.
+  `feed.ps1` за прогон обрабатывает все файлы `inbox\` (или один с `-OnlyFile`).
 - `state.tsv` не чистится автоматически и растёт со временем; `-SyncOnly` не
   удаляет устаревшие строки.
 - Ветка `--file` проверена живыми прогонами, но её поведение (файл как
@@ -386,20 +439,20 @@ websearch, browser, skill, subagent, question, `external_directory`; отдел�
 
 | Файл | Байт | Строк | BOM | SHA-256 |
 |---|---:|---:|---|---|
-| `.gitignore` | 199 | 12 | нет | `1e2531b63871da2c8dd3d1bc3a724ac214e03df3278ef9355dbb37608b6ab759` |
-| `README.md` | 8040 | 105 | нет | `98ca8a94ef60d2fa8310c29e7fe34282eb95c0f3d5cfa5d8b6da583b178fbeb5` |
-| `agent-prompt.txt` | 3710 | 31 | нет | `920d4e6c558651139dc8d171c870a8a63c97f2fb83fd590ea91e9cbac70fbf7e` |
-| `feed.ps1` | 13760 | 382 | да | `8a317ff0bc32df35198289eca53eef3a5d93ada0c8babe34304d17973a992be8` |
-| `test-feed.ps1` | 10300 | 195 | да | `34a9d9d6c49038c935980a16536d967c9233e2186b88287d06382c1975a09de3` |
-| `opencode.jsonc` | 1343 | 26 | нет | `f33bceacd4cd31f43a04f1c2ac24f32c0cec7903bcb52659887b873f1c72552b` |
+| `.gitignore` | 214 | 13 | нет | `61a96b06db97ce42716281f5b47a8f1f1f81861aaa3b6d485d52679ab451261f` |
+| `README.md` | 10933 | 137 | нет | `bab43a4da16551e3741cece7cee85b4b8ab5d9a87e6760bfed3ce9cdee37d27d` |
+| `agent-prompt.txt` | 4022 | 31 | нет | `2fe3e61c8045a746634e079c9719ba2dc4441c41436ae26601e8b4e2ed2ed178` |
+| `feed.ps1` | 14893 | 405 | да | `a194b0b8035909c7a78bc3f6e4d690e0100c8f017518baacb98951bcf7497074` |
+| `test-feed.ps1` | 13669 | 228 | да | `26428628d2d44acb7c77f75ee3f5bfd0adba01ba2db2b0e5d2527a1c92d1e25e` |
+| `opencode.jsonc` | 1507 | 33 | нет | `6f64cd42a7cc03077e7ddc5bc84f078cc79de97f11ed7ad8fec0375d0de315a1` |
 | `start-ui.cmd` | 56 | 3 | нет | `97993dd25f02a200058c643fb0fbbc98b6b8afd50654065db3065f967c528a23` |
-| `ui.py` | 42909 | 1063 | нет | `9ac6ed38bb834ab072c36261026ad990af4ed58a1d3952413a6bf9a50596373a` |
-| `Что доделать.txt` | 5714 | 11 | нет | `b934dc6576478175a05560c91f3ed50f1ba1eecbc644366e7497258872f02b2e` |
-| `Что сделано.txt` | 7641 | 17 | нет | `43b790bb8d976a56e65adfc736bbfb81ed8cd3847cbf447722fa9e7d4c20f451` |
+| `ui.py` | 66028 | 1633 | нет | `9010524617e46fb686ec6cb9a84eae73e4d12163af0f659a54997c74e1b90fd4` |
+| `Что доделать.txt` | 1763 | 7 | нет | `caaaf2833838c6faca97c71ff2f0ac47f7231eaadb1549282dc6312d0db6dff8` |
+| `Что сделано.txt` | 13783 | 21 | нет | `d1ead6de31cdda4e86e5f59aebc98b15fc432dc66d8cae775f1bb6d919058d59` |
 
 ## Служебные файлы
 
-- `tools/build-test-snapshot.py` — 21883 байт, 553 строк, BOM: нет (генератор снимка, в тела файлов не входит)
+- `tools/build-test-snapshot.py` — 21992 байт, 554 строк, BOM: нет (генератор снимка, в тела файлов не входит)
 - `test/01-context.txt` — ручная проза контекста (в структуру не входит)
 - `test/snapshot-manifest.json` — машинное описание снимка
 
@@ -495,6 +548,7 @@ Runtime-папки и `state.tsv` в снимок не включены (тол�
 param(
     [string]$Root = 'D:\ai-queue',
     [switch]$SyncOnly,
+    [string]$OnlyFile = '',
     [string]$Agent = 'queue-readonly',
     [string]$Model = 'opencode/deepseek-v4.1-flash-free',
     [int]$LockWaitSeconds = 30
@@ -701,12 +755,24 @@ if (-not (Test-Path -LiteralPath $statePath -PathType Leaf) -or (Get-Item -Liter
 }
 
 $inboxFiles = @(Get-ChildItem -LiteralPath $inboxDir -File -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object Name)
+if ($OnlyFile -ne '') {
+    $onlyName = [System.IO.Path]::GetFileName($OnlyFile)
+    $inboxFiles = @($inboxFiles | Where-Object { $_.Name -eq $onlyName })
+}
 
 if ($SyncOnly) {
     foreach ($f in $inboxFiles) {
         $sha = Get-Sha256 $f.FullName
         $doneRow = $rows | Where-Object { $_.sha256 -eq $sha -and $_.status -eq 'скормил' } | Select-Object -First 1
         if ($doneRow) {
+            $dupRow = New-StateRow $sha $f.Name
+            $dupRow.status = 'скормил'
+            $dupRow.updated_at = Get-Timestamp
+            $dupRow.verdict_short = $doneRow.verdict_short
+            $dupRow.verdict_file = $doneRow.verdict_file
+            $dupRow.google_prompt_file = $doneRow.google_prompt_file
+            $dupRow.log = $doneRow.log
+            [void]$rows.Add($dupRow)
             [void](Move-ToDir $f.FullName $doneDir)
             continue
         }
@@ -731,10 +797,20 @@ if (Test-Path -LiteralPath $promptPath -PathType Leaf) {
 foreach ($f in $inboxFiles) {
     $sha = Get-Sha256 $f.FullName
 
-    # Дедупликация: уже успешно разобранный файл просто переносим в done\.
+    # Дедупликация: уже успешно разобранный файл переносим в done\ и
+    # добавляем строку-ссылку на существующие вердикт/промт/лог (без нового вызова).
     $doneRow = $rows | Where-Object { $_.sha256 -eq $sha -and $_.status -eq 'скормил' } | Select-Object -First 1
     if ($doneRow) {
+        $dupRow = New-StateRow $sha $f.Name
+        $dupRow.status = 'скормил'
+        $dupRow.updated_at = Get-Timestamp
+        $dupRow.verdict_short = $doneRow.verdict_short
+        $dupRow.verdict_file = $doneRow.verdict_file
+        $dupRow.google_prompt_file = $doneRow.google_prompt_file
+        $dupRow.log = $doneRow.log
+        [void]$rows.Add($dupRow)
         [void](Move-ToDir $f.FullName $doneDir)
+        Write-State $statePath $rows
         continue
     }
 
@@ -983,13 +1059,22 @@ try {
     $logText = [System.IO.File]::ReadAllText($logFile.FullName, $utf8NoBom)
     Assert-True ($logText -match 'input_mode: inline') "ожидался input_mode: inline."
 
-    # 3. Дубликат по SHA-256 переносится в done без новой строки state.tsv
+    # 3. Дубликат по SHA-256: ссылка на существующие файлы без вызова LLM
+    $env:FAKE_OPENCODE_MODE = 'fail'
     [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\dup.txt'), $sampleText, $utf8NoBom)
     $r = Invoke-Feed
-    Assert-True ($r.Code -eq 0) ("прогон дубликата: exit=" + $r.Code)
+    Assert-True ($r.Code -eq 0) ("прогон дубликата: exit=" + $r.Code + " " + $r.Output)
     Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'done\dup.txt')) "дубликат не перенесён в done\."
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $tmpRoot 'failed\dup.txt'))) "дубликат не должен уходить в failed\."
     $state = Get-StateRows
-    Assert-True ($state.Count -eq 1) "дубликат не должен добавлять строку в state.tsv."
+    Assert-True ($state.Count -eq 2) "дубликат должен добавлять строку-ссылку в state.tsv."
+    $dupRow = $state | Where-Object { $_.file -eq 'dup.txt' } | Select-Object -First 1
+    Assert-True ($null -ne $dupRow -and $dupRow.status -eq 'скормил') "строка dup.txt должна быть скормил."
+    Assert-True ($dupRow.verdict_file -eq 'verdicts\sample.verdict.txt') ("дубль не ссылается на вердикт: " + $dupRow.verdict_file)
+    Assert-True ($dupRow.verdict_short -eq 'ACCEPT - test verdict') "дубль не сохранил verdict_short."
+    Assert-True ($dupRow.google_prompt_file -eq '') "у sample.txt не должно быть промта."
+    Assert-True ($dupRow.log -match '^logs\\') ("дубль не сохранил ссылку на лог: " + $dupRow.log)
+    $env:FAKE_OPENCODE_MODE = ''
 
     # 4. Непустой промт сохраняется в prompts\
     $env:FAKE_OPENCODE_MODE = 'prompt'
@@ -1015,6 +1100,30 @@ try {
     Assert-True ($null -ne $largeRow -and $largeRow.status -eq 'скормил') "large.txt не обработан."
     $largeLogText = [System.IO.File]::ReadAllText((Join-Path $tmpRoot $largeRow.log), $utf8NoBom)
     Assert-True ($largeLogText -match 'input_mode: file') "для длинного входа ожидался input_mode: file."
+
+    # 5б. -OnlyFile и дубль в другом раунде: чужой файл не трогается, вердикт и промт наследуются
+    $stateBefore = Get-StateRows
+    $env:FAKE_OPENCODE_MODE = 'fail'
+    $roundDupText = "Другой текст для промта`n"
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\round2__2.txt'), $roundDupText, $utf8NoBom)
+    $foreignText = "Чужой файл не для этого запуска`n"
+    [System.IO.File]::WriteAllText((Join-Path $tmpRoot 'inbox\foreign.txt'), $foreignText, $utf8NoBom)
+    $r = Invoke-Feed -FeedArgs @('-OnlyFile', 'round2__2.txt')
+    Assert-True ($r.Code -eq 0) ("дубль другого раунда: exit=" + $r.Code + " " + $r.Output)
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'done\round2__2.txt')) "round2__2.txt не перенесён в done\."
+    Assert-True (Test-Path -LiteralPath (Join-Path $tmpRoot 'inbox\foreign.txt')) "-OnlyFile обработал чужой файл inbox\."
+    $state = Get-StateRows
+    Assert-True ($state.Count -eq ($stateBefore.Count + 1)) ("ожидалась одна новая строка state.tsv, было " + $stateBefore.Count + ", стало " + $state.Count)
+    $foreignRow = $state | Where-Object { $_.file -eq 'foreign.txt' } | Select-Object -First 1
+    Assert-True ($null -eq $foreignRow) "чужой файл попал в state.tsv."
+    $roundRow = $state | Where-Object { $_.file -eq 'round2__2.txt' } | Select-Object -First 1
+    Assert-True ($null -ne $roundRow -and $roundRow.status -eq 'скормил') "round2__2.txt не скормил."
+    Assert-True ($roundRow.verdict_file -eq $promptRow.verdict_file) "дубль раунда не унаследовал вердикт."
+    Assert-True ($roundRow.google_prompt_file -eq 'prompts\prompted.google.txt') ("дубль раунда не унаследовал промт: " + $roundRow.google_prompt_file)
+    Assert-True ($roundRow.log -eq $promptRow.log) "дубль раунда не унаследовал лог."
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $tmpRoot 'verdicts\round2__2.verdict.txt'))) "дубль не должен вызывать LLM и плодить вердикт."
+    Remove-Item -LiteralPath (Join-Path $tmpRoot 'inbox\foreign.txt') -Force
+    $env:FAKE_OPENCODE_MODE = ''
 
     # 6. Повтор после ошибки: тот же хеш, статус ошибка -> row.file и updated_at обновляются
     $env:FAKE_OPENCODE_MODE = 'fail'
@@ -1093,16 +1202,18 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 import csv
 import json
+import os
 import re
 import subprocess
 import threading
 import webbrowser
 
-ROOT = Path(r"D:\ai-queue").resolve()
+ROOT = Path(os.environ.get("AI_QUEUE_ROOT") or r"D:\ai-queue").resolve()
 INBOX = ROOT / "inbox"
 ARCHIVE = ROOT / "Анализ"
 STATE = ROOT / "state.tsv"
 FEED = ROOT / "feed.ps1"
+QUEUE_MAP = ROOT / "queue-map.json"
 ALLOWED_DIRS = {ROOT / "verdicts", ROOT / "prompts", ROOT / "logs", ROOT / "done", ROOT / "inbox", ROOT / "failed"}
 HOST, PORT = "127.0.0.1", 8765
 MAX_BODY_BYTES = 5 * 1024 * 1024
@@ -1111,6 +1222,7 @@ JOB_LOCK = threading.Lock()
 CURRENT_JOB = {
     "id": 0, "running": False, "mode": "",
     "started_at": "", "finished_at": "", "output": "Готово.",
+    "project": "", "dateKey": "", "round": None, "base": "", "file": "", "result": None,
 }
 DATE_KEY_RE = re.compile(r"^\d{6}$")
 MODELS = (
@@ -1119,6 +1231,7 @@ MODELS = (
     ("kimi", "kimi", "Анализ kimi"),
     ("claude", "Claude", "Анализ Claude"),
 )
+MODEL_FOLDERS = {key: folder for key, _label, folder in MODELS}
 
 HTML_ARCHIVE = """<!doctype html>
 <html lang="ru">
@@ -1157,6 +1270,7 @@ HTML_ARCHIVE = """<!doctype html>
   button:hover{background:#f0f2f5}
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   button.primary:hover{background:#1d4ed8}
+  button.act{padding:4px 9px;font-size:12px}
   .muted{color:var(--muted);font-size:12px}
   .out{margin:10px 0 0;white-space:pre-wrap;font-size:12px;color:var(--muted)}
   .filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
@@ -1215,18 +1329,47 @@ HTML_ARCHIVE = """<!doctype html>
     <label>Папка проекта
       <select id="project"></select>
     </label>
-    <label>slug
-      <input id="slug" placeholder="audit-cache">
+    <label>Раунд
+      <input id="round" type="number" min="1" value="1" style="width:90px">
+    </label>
+    <label>Файл (base)
+      <input id="base" placeholder="= номеру раунда" style="width:140px">
+    </label>
+    <label>Модель анализа
+      <select id="model">
+        <option value="deepseek">deepseek</option>
+        <option value="qwen">qwen</option>
+        <option value="kimi">kimi</option>
+        <option value="claude">claude</option>
+      </select>
     </label>
   </div>
-  <textarea id="body" placeholder="Вставьте сюда ответ из режима ИИ Google..."></textarea>
+  <textarea id="body" placeholder="Вставьте сюда ответ из режима ИИ Google или анализ другой модели..."></textarea>
   <div class="row">
-    <button onclick="saveArchive(false)">Сохранить .txt</button>
-    <button class="primary" onclick="saveArchive(true)">Сохранить и скормить OpenCode</button>
-    <button onclick="runQueue()">Скормить всю очередь inbox</button>
+    <button onclick="saveRoundPrompt(false)">Ответ Google → Промты гугл</button>
+    <button class="primary" onclick="saveRoundPrompt(true)">Ответ Google → OpenCode</button>
+    <button onclick="saveRoundAnalysis()">Анализ модели → папка</button>
+    <button onclick="saveNextRound(false)">Следующий раунд</button>
+    <button onclick="saveNextRound(true)">Следующий раунд → OpenCode</button>
     <button onclick="loadArchive()">Обновить</button>
   </div>
   <pre id="msg" class="out"></pre>
+</section>
+
+<section class="composer">
+  <details>
+    <summary>Плоская схема и очередь inbox (старый режим)</summary>
+    <div class="row" style="margin-top:10px">
+      <label>slug
+        <input id="slug" placeholder="audit-cache">
+      </label>
+    </div>
+    <div class="row">
+      <button onclick="saveArchive(false)">Сохранить .txt</button>
+      <button class="primary" onclick="saveArchive(true)">Сохранить и скормить OpenCode</button>
+      <button onclick="runQueue()">Скормить всю очередь inbox</button>
+    </div>
+  </details>
 </section>
 
 <section class="filters">
@@ -1300,7 +1443,7 @@ function fillProjectSelect(){
   const el = document.getElementById('project');
   const cur = el.value;
   el.innerHTML = '';
-  const list = PROJECTS.length ? PROJECTS : ['info-main'];
+  const list = PROJECTS.length ? PROJECTS : ['Ai queue'];
   list.forEach(p => el.insertAdjacentHTML('beforeend', `<option>${esc(p)}</option>`));
   if (cur && list.includes(cur)) el.value = cur;
 }
@@ -1351,7 +1494,7 @@ function render(){
     tr.insertAdjacentHTML('beforeend', `
       <td>
         <button class="proj-btn" onclick="openDetail(${idx})">${esc(r.project)}</button>
-        <span class="meta">${esc(r.base)}</span>
+        <span class="meta">${r.round ? 'раунд ' + esc(r.round) + ' · ' : ''}${esc(r.base)}</span>
       </td>`);
     tr.insertAdjacentHTML('beforeend', `
       <td class="date">${esc(r.date)}
@@ -1362,6 +1505,8 @@ function render(){
       const last = r.opencode[r.opencode.length - 1];
       const pills = r.opencode.length > 1 ? `<span class="pill">×${r.opencode.length}</span>` : '';
       ocHtml = `<span class="badge ${verClass(last.verdict)}" onclick="openOpencode(${idx})">${esc(last.verdict)}</span>${pills}`;
+    } else if (r.round && r.input){
+      ocHtml = `<button class="act" onclick="runRound(${idx})">Запустить Opencode</button>`;
     }
     tr.insertAdjacentHTML('beforeend', `<td>${ocHtml}</td>`);
     const ph = r.prompt && r.prompt.exists
@@ -1382,13 +1527,22 @@ const modalTitle = document.getElementById('modal-title');
 const modalBody = document.getElementById('modal-body');
 function showModal(title, html){ modalTitle.textContent = title; modalBody.innerHTML = html; modal.classList.remove('hidden'); }
 function closeModal(){ modal.classList.add('hidden'); }
-function archiveRoot(r){ return `Анализ\\${r.dateKey}\\Проекты\\${r.project}`; }
+function archiveRoot(r){ return `Анализ\\\\${r.dateKey}\\\\Проекты\\\\${r.project}`; }
 
 function openDetail(i){
   const r = DATA[i];
-  let html = `<p class="tree">${esc(archiveRoot(r))}\\</p>`;
-  html += `<details open><summary>Вход\\${esc(r.base)}.txt</summary>${r.input ? pre(r.input) : '<p class="muted">файл не найден</p>'}</details>`;
-  html += `<details><summary>Вердикт opencode\\&lt;N&gt;\\ (${r.opencode.length})</summary>`;
+  const round = r.round || null;
+  const ocDir = `Вердикт opencode\\\\${round || '<N>'}\\\\`;
+  let html = `<p class="tree">${esc(archiveRoot(r))}\\\\</p>`;
+  if (round){
+    html += `<div class="row" style="margin-bottom:8px">
+      <button class="primary act" onclick="runRound(${i})">Запустить Opencode</button>
+      ${r.prompt && r.prompt.exists ? `<button class="act" onclick="copyPrompt(${i})">Копировать промт для Google</button>` : ''}
+    </div>`;
+  }
+  const inputLabel = round ? `Промты гугл\\\\${round}\\\\${r.base}.txt` : `Вход\\\\${r.base}.txt`;
+  html += `<details open><summary>${esc(inputLabel)}</summary>${r.input ? pre(r.input) : '<p class="muted">файл не найден</p>'}</details>`;
+  html += `<details><summary>${esc(ocDir)} (${r.opencode.length})</summary>`;
   if (r.opencode.length){
     r.opencode.forEach(o => {
       html += `<div style="margin:6px 0">
@@ -1402,17 +1556,18 @@ function openDetail(i){
     html += '<p class="muted">Вердиктов нет.</p>';
   }
   html += '</details>';
-  html += `<details><summary>Промты гугл\\</summary>${r.prompt && r.prompt.exists ? pre(r.prompt.text) : '<p class="muted">промт не создан</p>'}</details>`;
+  const promptLabel = round ? `${esc(ocDir)}${esc(r.base)}.google.txt` : 'Промты гугл\\\\';
+  html += `<details><summary>${promptLabel}</summary>${r.prompt && r.prompt.exists ? pre(r.prompt.text) : '<p class="muted">промт не создан</p>'}</details>`;
   MODELS.forEach(m => {
     const a = r.models ? r.models[m.key] : null;
-    html += `<details><summary>${esc(m.folder)}\\</summary>${a ? pre(a.text) : '<p class="muted">анализ не добавлен</p>'}</details>`;
+    html += `<details><summary>${esc(m.folder)}\\\\</summary>${a ? pre(a.text) : '<p class="muted">анализ не добавлен</p>'}</details>`;
   });
   showModal(`Все артефакты — ${r.project}`, html);
 }
 
 function openOpencode(i){
   const r = DATA[i];
-  let html = `<p class="tree">${esc(archiveRoot(r))}\\Вердикт opencode\\</p>`;
+  let html = `<p class="tree">${esc(archiveRoot(r))}\\\\Вердикт opencode\\\\</p>`;
   if (!r.opencode.length){ html += '<p class="muted">Вердиктов нет.</p>'; }
   r.opencode.forEach(o => {
     html += `<details ${o === r.opencode[r.opencode.length - 1] ? 'open' : ''}>
@@ -1436,7 +1591,7 @@ function openModel(i, key){
   if (!a) return;
   const m = MODELS.find(x => x.key === key);
   showModal(`${m.label} — ${r.project}`,
-    `<p class="tree">${esc(archiveRoot(r))}\\Анализ ИИ чатов\\${esc(m.folder)}\\${esc(r.base)}.txt</p>${pre(a.text)}`);
+    `<p class="tree">${esc(archiveRoot(r))}\\\\Анализ ИИ чатов\\\\${esc(m.folder)}\\\\${esc(r.base)}.txt</p>${pre(a.text)}`);
 }
 
 async function postJson(url, payload){
@@ -1471,7 +1626,19 @@ async function pollJob(){
       setMsg(`Выполняется задача #${job.id} (${job.mode})...`);
       pollTimer = setTimeout(pollJob, 1500);
     } else {
-      setMsg(job.output || 'Готово.');
+      let text = job.output || 'Готово.';
+      const res = job.result;
+      if (res && res.google_prompt) {
+        try {
+          await navigator.clipboard.writeText(res.google_prompt);
+          text += '\\nПромт для Google скопирован в буфер.';
+        } catch (e) {
+          text += '\\nПромт для Google готов: ' + (res.google_prompt_path || 'в папке раунда') + ' (скопируйте вручную).';
+        }
+      } else if (res && res.verdict_short) {
+        text += '\\nВердикт: ' + res.verdict_short;
+      }
+      setMsg(text);
       pollTimer = null;
       await loadArchive();
     }
@@ -1490,6 +1657,54 @@ function saveArchive(run){
   });
 }
 function runQueue(){ postJson('/api/run', {}); }
+
+function roundForm(){
+  return {
+    project: document.getElementById('project').value,
+    round: document.getElementById('round').value,
+    base: document.getElementById('base').value,
+    model: document.getElementById('model').value,
+    text: document.getElementById('body').value
+  };
+}
+function saveRoundPrompt(run){
+  const f = roundForm();
+  postJson('/api/round/prompt', {
+    project: f.project, round: f.round, base: f.base || f.round,
+    text: f.text, run: !!run
+  });
+}
+function saveRoundAnalysis(){
+  const f = roundForm();
+  postJson('/api/round/analysis', {
+    project: f.project, round: f.round, base: f.base || f.round,
+    model: f.model, text: f.text
+  });
+}
+function saveNextRound(run){
+  const f = roundForm();
+  postJson('/api/round/next', {
+    project: f.project, fromRound: f.round, text: f.text, run: !!run
+  });
+}
+function runRound(i){
+  const r = DATA[i];
+  if (!r || !r.round) return;
+  closeModal();
+  postJson('/api/round/run', {
+    project: r.project, dateKey: r.dateKey, round: r.round, base: r.base
+  });
+}
+async function copyPrompt(i){
+  const r = DATA[i];
+  if (!r || !r.prompt || !r.prompt.exists) return;
+  try {
+    await navigator.clipboard.writeText(r.prompt.text);
+    setMsg('Промт для Google скопирован в буфер.');
+  } catch (e) {
+    setMsg('Не удалось скопировать: ' + e.message);
+  }
+}
 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
@@ -1677,6 +1892,124 @@ def archive_date_sort_key(key: str):
     return parsed or datetime.min
 
 
+def rel_path(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(ROOT))
+    except (OSError, ValueError):
+        return str(path)
+
+
+def project_date_key(proj_dir: Path) -> str:
+    try:
+        if proj_dir.parent.name == "Проекты" and DATE_KEY_RE.match(proj_dir.parent.parent.name):
+            return proj_dir.parent.parent.name
+    except (AttributeError, IndexError):
+        pass
+    return datetime.now().strftime("%d%m%y")
+
+
+def parse_round_no(raw) -> int:
+    if isinstance(raw, bool):
+        raise ValueError("Номер раунда должен быть целым числом")
+    s = str(raw if raw is not None else "").strip()
+    if not s.isdigit():
+        raise ValueError("Номер раунда должен быть положительным целым числом")
+    n = int(s)
+    if n < 1 or n > 999999:
+        raise ValueError("Номер раунда вне диапазона")
+    return n
+
+
+def sanitize_base(raw, default="") -> str:
+    s = str(raw if raw is not None else "").strip() or str(default or "")
+    s = re.sub(r"[^0-9A-Za-zА-Яа-яЁё._-]+", "-", s).strip(" .-")
+    return s[:80].strip(" .-")
+
+
+def resolve_project_dir(project: str, date_key=None) -> Path:
+    project = sanitize_project(project)
+    if not project:
+        raise ValueError("Пустой проект")
+    if date_key:
+        dk = str(date_key).strip()
+        if not DATE_KEY_RE.match(dk):
+            raise ValueError("Некорректный ключ даты архива")
+        return ARCHIVE / dk / "Проекты" / project
+    matches = [(archive_date_sort_key(dk), pdir) for dk, pdir in iter_project_dirs() if pdir.name == project]
+    if matches:
+        matches.sort(key=lambda item: item[0])
+        return matches[-1][1]
+    return ARCHIVE / datetime.now().strftime("%d%m%y") / "Проекты" / project
+
+
+def read_queue_map() -> dict:
+    if not QUEUE_MAP.is_file():
+        return {}
+    try:
+        data = json.loads(QUEUE_MAP.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_queue_map(data: dict):
+    QUEUE_MAP.parent.mkdir(parents=True, exist_ok=True)
+    tmp = QUEUE_MAP.with_name(QUEUE_MAP.name + f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    tmp.replace(QUEUE_MAP)
+
+
+def round_artifact_paths(proj_dir: Path, round_no, base: str):
+    out_dir = proj_dir / "Вердикт opencode" / str(int(round_no))
+    verdict = None
+    for cand in (out_dir / (base + ".verdict.txt"), out_dir / (base + ".txt")):
+        try:
+            if cand.is_file() and cand.stat().st_size > 0:
+                verdict = cand
+                break
+        except OSError:
+            continue
+    prompt = out_dir / (base + ".google.txt")
+    if not (prompt.is_file() and prompt.stat().st_size > 0):
+        prompt = None
+    log = out_dir / (base + ".log")
+    if not (log.is_file() and log.stat().st_size > 0):
+        log = None
+        if out_dir.is_dir():
+            for lf in sorted(out_dir.glob("*.log")):
+                if base in lf.name:
+                    log = lf
+                    break
+    return verdict, prompt, log
+
+
+def round_result(project: str, date_key, round_no, base: str, only_file: str = "") -> dict:
+    proj_dir = resolve_project_dir(project, date_key)
+    vf, pf, lf = round_artifact_paths(proj_dir, round_no, base)
+    vtext = read_text(vf) if vf else None
+    ptext = read_text(pf) if pf else None
+    state_status = ""
+    if only_file:
+        for row in read_state():
+            if (row.get("file") or "").strip() == only_file:
+                state_status = (row.get("status") or "").strip()
+                break
+    status = state_status or ("скормил" if vtext else "ждёт Opencode")
+    return {
+        "project": proj_dir.name,
+        "dateKey": project_date_key(proj_dir),
+        "round": int(round_no),
+        "base": base,
+        "status": status,
+        "verdict_path": rel_path(vf) if vf else "",
+        "verdict": vtext or "",
+        "verdict_short": first_line(vtext or ""),
+        "google_prompt_path": rel_path(pf) if pf else "",
+        "google_prompt": ptext or "",
+        "log_path": rel_path(lf) if lf else "",
+    }
+
+
 def next_filename(slug: str) -> str:
     today = datetime.now().strftime("%Y-%m-%d")
     clean = re.sub(r"[^0-9A-Za-zА-Яа-яЁё_-]+", "-", slug.strip()).strip("-")
@@ -1700,10 +2033,12 @@ def next_filename(slug: str) -> str:
     return f"{today}_{seq:03d}__{clean}.txt"
 
 
-def run_feed(sync_only: bool = False) -> str:
-    cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(FEED)]
+def run_feed(sync_only: bool = False, only_file: str = "") -> str:
+    cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(FEED), "-Root", str(ROOT)]
     if sync_only:
         cmd.append("-SyncOnly")
+    if only_file:
+        cmd += ["-OnlyFile", only_file]
     try:
         proc = subprocess.run(
             cmd, capture_output=True, text=True, encoding="utf-8",
@@ -1714,8 +2049,9 @@ def run_feed(sync_only: bool = False) -> str:
     return f"exit={proc.returncode}\n{proc.stdout}{proc.stderr}".strip()
 
 
-def start_background_job(sync_only: bool, prefix: str = ""):
+def start_background_job(sync_only: bool, prefix: str = "", only_file: str = "", job_meta=None):
     mode = "sync" if sync_only else "run"
+    meta = job_meta if isinstance(job_meta, dict) else {}
     with JOB_LOCK:
         if CURRENT_JOB["running"]:
             return None
@@ -1727,26 +2063,162 @@ def start_background_job(sync_only: bool, prefix: str = ""):
             "started_at": datetime.now().isoformat(timespec="seconds"),
             "finished_at": "",
             "output": f"{prefix}Выполняется...".strip(),
+            "project": meta.get("project", ""),
+            "dateKey": meta.get("dateKey", ""),
+            "round": meta.get("round"),
+            "base": meta.get("base", ""),
+            "file": only_file or "",
+            "result": None,
         })
+
+    def round_snapshot():
+        if meta.get("round") is None:
+            return None
+        try:
+            return round_result(
+                str(meta.get("project") or ""),
+                meta.get("dateKey"),
+                meta.get("round"),
+                str(meta.get("base") or ""),
+                only_file,
+            )
+        except (OSError, ValueError, TypeError):
+            return None
 
     def worker():
         result = prefix.strip()
+        round_res = None
         try:
-            result = (prefix + run_feed(sync_only=sync_only)).strip()
+            result = (prefix + run_feed(sync_only=sync_only, only_file=only_file)).strip()
             if not sync_only:
                 sync_archive_from_queue()
+                round_res = round_snapshot()
         except Exception as exc:  # noqa: BLE001 - задача не должна оставлять running=True
             result = (result + f"\nОшибка: {exc}").strip()
+            round_res = round_snapshot()
         finally:
             with JOB_LOCK:
                 CURRENT_JOB.update({
                     "running": False,
                     "finished_at": datetime.now().isoformat(timespec="seconds"),
                     "output": result,
+                    "result": round_res,
                 })
 
     threading.Thread(target=worker, daemon=True).start()
     return job_id
+
+
+def save_round_prompt(project, date_key, round_no, base, text, run=False):
+    content = str(text or "").strip()
+    if not content:
+        raise ValueError("Пустой текст")
+    n = parse_round_no(round_no)
+    b = sanitize_base(base, n)
+    if not b:
+        raise ValueError("Укажите имя файла раунда")
+    proj_dir = resolve_project_dir(project, date_key)
+    dk = project_date_key(proj_dir)
+    target = proj_dir / "Промты гугл" / str(n) / (b + ".txt")
+    with SAVE_LOCK:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content + "\n", encoding="utf-8", newline="\n")
+    info = {"project": proj_dir.name, "dateKey": dk, "round": n, "base": b, "path": rel_path(target)}
+    if run:
+        code, result = start_round_run(proj_dir.name, dk, n, b)
+        return code, {**info, **result}
+    return 200, {"message": f"Сохранено: {rel_path(target)}", **info}
+
+
+def save_round_analysis(project, date_key, round_no, base, model, text):
+    content = str(text or "").strip()
+    if not content:
+        raise ValueError("Пустой текст")
+    mkey = str(model or "").strip().lower()
+    folder = MODEL_FOLDERS.get(mkey)
+    if not folder:
+        raise ValueError("Неизвестная модель (deepseek, qwen, kimi, claude)")
+    n = parse_round_no(round_no) if str(round_no or "").strip() else None
+    b = sanitize_base(base, n if n is not None else "")
+    if not b:
+        raise ValueError("Укажите имя файла (base) или раунд")
+    proj_dir = resolve_project_dir(project, date_key)
+    target = proj_dir / "Анализ ИИ чатов" / folder / (b + ".txt")
+    with SAVE_LOCK:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content + "\n", encoding="utf-8", newline="\n")
+    return 200, {
+        "message": f"Сохранено: {rel_path(target)}",
+        "project": proj_dir.name,
+        "dateKey": project_date_key(proj_dir),
+        "round": n,
+        "base": b,
+        "path": rel_path(target),
+    }
+
+
+def start_round_run(project, date_key, round_no, base):
+    n = parse_round_no(round_no)
+    b = sanitize_base(base, n)
+    if not b:
+        raise ValueError("Укажите имя файла раунда")
+    proj_dir = resolve_project_dir(project, date_key)
+    dk = project_date_key(proj_dir)
+    prompt_path = proj_dir / "Промты гугл" / str(n) / (b + ".txt")
+    if not prompt_path.is_file():
+        raise ValueError(f"Не найден файл раунда: {rel_path(prompt_path)}")
+    content = read_text(prompt_path)
+    if not content:
+        raise ValueError(f"Пустой файл раунда: {rel_path(prompt_path)}")
+    with SAVE_LOCK:
+        fname = next_filename(f"{proj_dir.name}-r{n}-{b}")
+        INBOX.mkdir(parents=True, exist_ok=True)
+        (INBOX / fname).write_text(content + "\n", encoding="utf-8", newline="\n")
+        qmap = read_queue_map()
+        qmap[fname] = {
+            "project": proj_dir.name,
+            "dateKey": dk,
+            "round": n,
+            "base": b,
+        }
+        write_queue_map(qmap)
+    prefix = f"Раунд {n} ({b}) — {proj_dir.name}: {rel_path(prompt_path)}\n"
+    meta = {"project": proj_dir.name, "dateKey": dk, "round": n, "base": b}
+    job_id = start_background_job(
+        sync_only=False, prefix=prefix, only_file=fname, job_meta=meta,
+    )
+    if job_id is None:
+        with SAVE_LOCK:
+            try:
+                (INBOX / fname).unlink()
+            except OSError:
+                pass
+            qmap = read_queue_map()
+            qmap.pop(fname, None)
+            write_queue_map(qmap)
+        return 409, {"message": "feed.ps1 уже запущен.", **meta}
+    return 202, {
+        "job_id": job_id,
+        "message": f"Запущена задача #{job_id}: раунд {n}, {b}.",
+        **meta,
+    }
+
+
+def start_next_round(project, date_key, from_round, text, run=False):
+    proj_dir = resolve_project_dir(project, date_key)
+    dk = project_date_key(proj_dir)
+    if str(from_round or "").strip():
+        next_n = parse_round_no(from_round) + 1
+    else:
+        rounds = set()
+        for sub in ("Промты гугл", "Вердикт opencode"):
+            folder = proj_dir / sub
+            if folder.is_dir():
+                for child in folder.iterdir():
+                    if child.is_dir() and child.name.isdigit():
+                        rounds.add(int(child.name))
+        next_n = max(rounds, default=0) + 1
+    return save_round_prompt(proj_dir.name, dk, next_n, str(next_n), text, run)
 
 
 def read_state():
@@ -1806,45 +2278,48 @@ def archive_payload():
     projects = set()
     dates = set()
     rows = []
+
     for date_key, proj_dir in iter_project_dirs():
         project = proj_dir.name
         projects.add(project)
         dates.add(date_key)
-        bases = set()
         input_dir = proj_dir / "Вход"
+        prompt_dir = proj_dir / "Промты гугл"
+        oc_root = proj_dir / "Вердикт opencode"
+        chat_root = proj_dir / "Анализ ИИ чатов"
+
+        def model_entries(base):
+            models = {}
+            for key, _label, folder in MODELS:
+                mf = chat_root / folder / (base + ".txt")
+                mtext = read_text(mf) if mf.is_file() and mf.stat().st_size > 0 else None
+                models[key] = (
+                    {"verdict": first_line(mtext), "text": mtext} if mtext is not None else None
+                )
+            return models
+
+        # --- плоская схема: Вход\<base>.txt + Промты гугл\<base>.google.txt ---
+        flat_bases = set()
         if input_dir.is_dir():
             for f in input_dir.glob("*.txt"):
-                bases.add(f.stem)
-        oc_root = proj_dir / "Вердикт opencode"
-        if oc_root.is_dir():
-            for n_dir in oc_root.iterdir():
-                if not n_dir.is_dir() or not n_dir.name.isdigit():
+                try:
+                    if f.is_file() and f.stat().st_size > 0:
+                        flat_bases.add(f.stem)
+                except OSError:
                     continue
-                for f in n_dir.iterdir():
-                    if not f.is_file():
-                        continue
-                    if f.name.endswith(".verdict.txt"):
-                        bases.add(f.name[:-len(".verdict.txt")])
-                    elif f.name.endswith(".txt"):
-                        bases.add(f.stem)
-        prompt_dir = proj_dir / "Промты гугл"
         if prompt_dir.is_dir():
             for f in prompt_dir.iterdir():
-                if not f.is_file():
+                try:
+                    if not f.is_file() or f.stat().st_size == 0:
+                        continue
+                except OSError:
                     continue
                 if f.name.endswith(".google.txt"):
-                    bases.add(f.name[:-len(".google.txt")])
+                    flat_bases.add(f.name[:-len(".google.txt")])
                 elif f.name.endswith(".txt"):
-                    bases.add(f.stem)
-        chat_root = proj_dir / "Анализ ИИ чатов"
-        if chat_root.is_dir():
-            for model_dir in chat_root.iterdir():
-                if not model_dir.is_dir():
-                    continue
-                for f in model_dir.glob("*.txt"):
-                    bases.add(f.stem)
+                    flat_bases.add(f.stem)
 
-        for base in sorted(bases):
+        for base in sorted(flat_bases):
             input_path = input_dir / (base + ".txt")
             input_text = read_text(input_path) if input_path.is_file() else None
 
@@ -1856,42 +2331,31 @@ def archive_payload():
                 )
                 for n_dir in n_dirs:
                     vf = n_dir / (base + ".verdict.txt")
-                    if not vf.is_file():
-                        alt = n_dir / (base + ".txt")
-                        vf = alt if alt.is_file() else None
-                    if not vf:
+                    if not (vf.is_file() and vf.stat().st_size > 0):
                         continue
                     vtext = read_text(vf) or ""
-                    log_path = None
-                    exact_log = n_dir / (base + ".log")
-                    if exact_log.is_file():
-                        log_path = exact_log
-                    else:
+                    if not vtext:
+                        continue
+                    log_path = n_dir / (base + ".log")
+                    if not log_path.is_file():
+                        log_path = None
                         for lf in sorted(n_dir.glob("*.log")):
                             if base in lf.name:
                                 log_path = lf
                                 break
-                    log_rel = str(log_path.relative_to(ROOT)) if log_path else ""
                     opencode.append({
                         "n": int(n_dir.name),
                         "verdict": first_line(vtext),
                         "text": vtext,
-                        "log": log_rel,
+                        "log": rel_path(log_path) if log_path else "",
                     })
 
             prompt_file = prompt_dir / (base + ".google.txt")
             if not prompt_file.is_file():
                 prompt_file = prompt_dir / (base + ".txt")
-            prompt_text = read_text(prompt_file) if prompt_file.is_file() else None
+            prompt_text = read_text(prompt_file) if prompt_file.is_file() and prompt_file.stat().st_size > 0 else None
             prompt = {"exists": prompt_text is not None, "text": prompt_text or ""}
-
-            models = {}
-            for key, label, folder in MODELS:
-                mf = chat_root / folder / (base + ".txt")
-                mtext = read_text(mf) if mf.is_file() else None
-                models[key] = (
-                    {"verdict": first_line(mtext), "text": mtext} if mtext is not None else None
-                )
+            models = model_entries(base)
 
             state_row = state_by_file.get(base + ".txt")
             if state_row:
@@ -1919,6 +2383,7 @@ def archive_payload():
                 "date": date_display,
                 "project": project,
                 "base": base,
+                "round": None,
                 "status": status,
                 "input": input_text,
                 "opencode": opencode,
@@ -1926,7 +2391,100 @@ def archive_payload():
                 "models": models,
             })
 
-    rows.sort(key=lambda r: (archive_date_sort_key(r["dateKey"]), r["project"].lower(), r["base"]), reverse=True)
+        # --- вложенные раунды: Промты гугл\<N>\<base>.txt ---
+        nested = {}
+        if prompt_dir.is_dir():
+            for d in prompt_dir.iterdir():
+                if not d.is_dir() or not d.name.isdigit():
+                    continue
+                n = int(d.name)
+                for f in d.glob("*.txt"):
+                    try:
+                        if not f.is_file() or f.stat().st_size == 0:
+                            continue
+                    except OSError:
+                        continue
+                    if f.name.endswith(".google.txt"):
+                        continue
+                    nested.setdefault(n, set()).add(f.stem)
+        if oc_root.is_dir():
+            for d in oc_root.iterdir():
+                if not d.is_dir() or not d.name.isdigit():
+                    continue
+                n = int(d.name)
+                for f in d.iterdir():
+                    try:
+                        if not f.is_file() or f.stat().st_size == 0:
+                            continue
+                    except OSError:
+                        continue
+                    if f.name.endswith(".verdict.txt"):
+                        base = f.name[:-len(".verdict.txt")]
+                    elif f.name.endswith(".txt") and not f.name.endswith(".google.txt"):
+                        base = f.stem
+                    else:
+                        continue
+                    if base in flat_bases:
+                        continue
+                    nested.setdefault(n, set()).add(base)
+
+        for n in sorted(nested):
+            base_order = sorted(
+                nested[n],
+                key=lambda s: (not s.isdigit(), int(s) if s.isdigit() else 0, s.lower()),
+            )
+            for base in base_order:
+                pfile = prompt_dir / str(n) / (base + ".txt")
+                input_text = read_text(pfile) if pfile.is_file() and pfile.stat().st_size > 0 else None
+                vf, pf, lf = round_artifact_paths(proj_dir, n, base)
+                vtext = read_text(vf) if vf else None
+                ptext = read_text(pf) if pf else None
+                opencode = []
+                if vtext:
+                    opencode.append({
+                        "n": n,
+                        "verdict": first_line(vtext),
+                        "text": vtext,
+                        "log": rel_path(lf) if lf else "",
+                    })
+                prompt = {"exists": bool(ptext), "text": ptext or ""}
+                models = model_entries(base)
+                status = "скормил" if opencode else "ждёт Opencode"
+                mtimes = []
+                for fp in (pfile, vf, pf, lf):
+                    if fp and fp.exists():
+                        try:
+                            mtimes.append(fp.stat().st_mtime)
+                        except OSError:
+                            pass
+                if mtimes:
+                    date_display = datetime.fromtimestamp(max(mtimes)).strftime("%d.%m.%Y %H:%M")
+                else:
+                    date_display = date_label(date_key)
+                rows.append({
+                    "dateKey": date_key,
+                    "date": date_display,
+                    "project": project,
+                    "base": base,
+                    "round": n,
+                    "status": status,
+                    "input": input_text,
+                    "opencode": opencode,
+                    "prompt": prompt,
+                    "models": models,
+                })
+
+    def row_sort_key(row):
+        base = row["base"]
+        bkey = (0, int(base)) if base.isdigit() else (1, base.lower())
+        return (
+            archive_date_sort_key(row["dateKey"]),
+            row["project"].lower(),
+            row["round"] or 0,
+            bkey,
+        )
+
+    rows.sort(key=row_sort_key, reverse=True)
     date_list = [
         {"key": key, "label": date_label(key)}
         for key in sorted(dates, key=archive_date_sort_key, reverse=True)
@@ -2001,6 +2559,62 @@ def _sync_archive_from_queue():
                         target.write_text(src.read_text(encoding="utf-8-sig", errors="replace"), encoding="utf-8", newline="\n")
                     except OSError:
                         pass
+
+    qmap = read_queue_map()
+    if qmap:
+        changed = False
+        for fname, meta in list(qmap.items()):
+            if not isinstance(meta, dict) or not str(meta.get("round") or "").isdigit():
+                qmap.pop(fname, None)
+                changed = True
+                continue
+            row = by_file.get(fname)
+            if not row:
+                continue
+            status = (row.get("status") or "").strip()
+            if status in ("", "не скормил"):
+                continue
+            try:
+                proj_dir = resolve_project_dir(str(meta.get("project") or ""), meta.get("dateKey"))
+                n = int(meta.get("round"))
+                base = sanitize_base(meta.get("base"), n)
+                if not base:
+                    raise ValueError("пустое имя файла раунда")
+                out_dir = proj_dir / "Вердикт opencode" / str(n)
+                if status == "скормил":
+                    verdict_src = row.get("verdict_file") or ""
+                    if verdict_src:
+                        vf = ROOT / verdict_src
+                        vtext = read_text(vf) if vf.is_file() else None
+                        if vtext:
+                            out_dir.mkdir(parents=True, exist_ok=True)
+                            (out_dir / (base + ".verdict.txt")).write_text(
+                                vtext + "\n", encoding="utf-8", newline="\n",
+                            )
+                    prompt_src = row.get("google_prompt_file") or ""
+                    if prompt_src:
+                        pf = ROOT / prompt_src
+                        ptext = read_text(pf) if pf.is_file() else None
+                        if ptext:
+                            out_dir.mkdir(parents=True, exist_ok=True)
+                            (out_dir / (base + ".google.txt")).write_text(
+                                ptext + "\n", encoding="utf-8", newline="\n",
+                            )
+                log_src = row.get("log") or ""
+                if log_src:
+                    lf = ROOT / log_src
+                    if lf.is_file():
+                        out_dir.mkdir(parents=True, exist_ok=True)
+                        (out_dir / (base + ".log")).write_text(
+                            lf.read_text(encoding="utf-8-sig", errors="replace"),
+                            encoding="utf-8", newline="\n",
+                        )
+            except (OSError, ValueError, TypeError):
+                pass
+            qmap.pop(fname, None)
+            changed = True
+        if changed:
+            write_queue_map(qmap)
 
 
 def sync_archive_from_queue():
@@ -2137,6 +2751,71 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     msg = (prefix + run_feed(sync_only=True) + "\n").strip()
                     self._send_json(200, {"message": msg})
+        elif path == "/api/round/prompt":
+            text = payload.get("text")
+            if not isinstance(text, str) or not text.strip():
+                self._send_json(400, {"message": "Пустой текст"})
+                return
+            try:
+                code, result = save_round_prompt(
+                    str(payload.get("project") or ""),
+                    payload.get("dateKey"),
+                    payload.get("round"),
+                    payload.get("base") or payload.get("round"),
+                    text,
+                    bool(payload.get("run")),
+                )
+            except ValueError as exc:
+                self._send_json(400, {"message": str(exc)})
+                return
+            self._send_json(code, result)
+        elif path == "/api/round/analysis":
+            text = payload.get("text")
+            if not isinstance(text, str) or not text.strip():
+                self._send_json(400, {"message": "Пустой текст"})
+                return
+            try:
+                code, result = save_round_analysis(
+                    str(payload.get("project") or ""),
+                    payload.get("dateKey"),
+                    payload.get("round"),
+                    payload.get("base"),
+                    payload.get("model"),
+                    text,
+                )
+            except ValueError as exc:
+                self._send_json(400, {"message": str(exc)})
+                return
+            self._send_json(code, result)
+        elif path == "/api/round/run":
+            try:
+                code, result = start_round_run(
+                    str(payload.get("project") or ""),
+                    payload.get("dateKey"),
+                    payload.get("round"),
+                    payload.get("base") or payload.get("round"),
+                )
+            except ValueError as exc:
+                self._send_json(400, {"message": str(exc)})
+                return
+            self._send_json(code, result)
+        elif path == "/api/round/next":
+            text = payload.get("text")
+            if not isinstance(text, str) or not text.strip():
+                self._send_json(400, {"message": "Пустой текст"})
+                return
+            try:
+                code, result = start_next_round(
+                    str(payload.get("project") or ""),
+                    payload.get("dateKey"),
+                    payload.get("fromRound"),
+                    text,
+                    bool(payload.get("run")),
+                )
+            except ValueError as exc:
+                self._send_json(400, {"message": str(exc)})
+                return
+            self._send_json(code, result)
         elif path == "/api/run":
             job_id = start_background_job(sync_only=False)
             if job_id is None:
@@ -2182,7 +2861,7 @@ python D:\ai-queue\ui.py
 
 Как разбирать входной .txt:
 1. Отдели проверяемые утверждения (архитектура, команды, ограничения, риски) от общих рассуждений и воды.
-2. Источник базы знаний — только локальный read-only MCP-сервер `mcp-kb` (из каталога `tools/mcp-kb` базы знаний). Если сервер `mcp-kb` подключён в текущей сессии, через его инструменты проверь противоречия и дубли с существующими документами. Если сервер не подключён или его инструменты недоступны — прямо напиши «поиск по базе не вызывался» и не угадывай пути и содержимое базы.
+2. Источник базы знаний — только локальный read-only MCP-сервер `mcp-kb` (`D:\info-main\00-Общее\tools\mcp-kb-server.mjs`, блок `mcp` в `opencode.jsonc`). Если сервер `mcp-kb` подключён в текущей сессии, через его инструменты `search_docs`, `get_doc`, `list_docs` (а при необходимости `related_docs`, `check_project`) проверь противоречия и дубли с существующими документами. Если сервер не подключён или его инструменты недоступны — прямо напиши «поиск по базе не вызывался» и не угадывай пути и содержимое базы.
 3. Выбери ровно один итог:
    - ПРИНЯТЬ — утверждения конкретны, непротиворечивы и не требуют доуточнения.
    - УТОЧНИТЬ — идея полезная, но не хватает фактов, границ, проверок или есть спорные места.
@@ -2201,7 +2880,7 @@ python D:\ai-queue\ui.py
 Не проверено:
 - <что требует живой проверки или первоисточника>
 ===GOOGLE_PROMPT===
-<если итог УТОЧНИТЬ — напиши самодостаточный промт для режима ИИ Google: короткий контекст задачи, 3–5 точных вопросов по пробелам из блока «Не проверено», требование разделять подтверждённые факты и предположения и указывать первоисточники; если итог ПРИНЯТЬ или ОТКЛОНИТЬ — выведи ровно один дефис, без других символов>
+<если итог УТОЧНИТЬ — напиши самодостаточный промт для режима ИИ Google: короткий контекст задачи, 3–5 точных вопросов по пробелам из блока «Не проверено», требование разделять подтверждённые факты и предположения и указывать первоисточники; передавай только пути и заголовки документов базы знаний и вопросы, без больших цитат из базы; если итог ПРИНЯТЬ или ОТКЛОНИТЬ — выведи ровно один дефис, без других символов>
 ===END===
 
 
@@ -2209,6 +2888,13 @@ python D:\ai-queue\ui.py
 
 {
   "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "mcp-kb": {
+      "type": "local",
+      "command": ["node", "D:/info-main/00-Общее/tools/mcp-kb-server.mjs"],
+      "enabled": true
+    }
+  },
   "agents": {
     "queue-readonly": {
       "description": "Read-only agent for D:\\ai-queue: reads the input file, may search the read-only MCP knowledge base, never edits files or runs shell commands.",
@@ -2263,24 +2949,36 @@ OpenCode в режиме только чтения и раскладывает �
 - `feed.ps1` — раздатчик очереди (UTF-8 с BOM, Windows PowerShell 5.1):
   межпроцессная блокировка `feed.lock` (занято дольше `-LockWaitSeconds`,
   по умолчанию 30 с → exit 75), запись `state.tsv` через `state.tsv.<PID>.tmp`,
-  при повторе файла с тем же SHA-256 обновляет `file`/`updated_at`.
+  `-OnlyFile <имя>` обрабатывает только указанный файл `inbox\`, при повторе
+  файла с тем же SHA-256 обновляет `file`/`updated_at`, а для уже успешного
+  дубля добавляет строку-ссылку на существующие вердикт, промт и лог без
+  повторного вызова OpenCode.
 - `test-feed.ps1` — автотест очереди с подменным `opencode.cmd` (UTF-8 с BOM):
   синтаксис, `-SyncOnly`, маркеры и markdown-обёртка, `-` вместо промта,
-  ветка `--file`, дубликат по SHA-256, повтор после ошибки, занятый `feed.lock`
-  (exit 75); работает во временном каталоге и не вызывает LLM.
-- `opencode.jsonc` — проектный конфиг OpenCode, агент `queue-readonly`.
+  ветка `--file`, дубликат по SHA-256 (строка-ссылка), `-OnlyFile` и дубль в
+  другом раунде без обработки чужих файлов, повтор после ошибки, занятый
+  `feed.lock` (exit 75); работает во временном каталоге и не вызывает LLM.
+- `opencode.jsonc` — проектный конфиг OpenCode: агент `queue-readonly` и
+  read-only MCP-сервер базы знаний `mcp-kb`
+  (`D:/info-main/00-Общее/tools/mcp-kb-server.mjs`).
 - `ui.py`, `start-ui.cmd` — локальный веб-интерфейс `http://127.0.0.1:8765/`:
-  `/` — экран архива разборов (таблица, фильтры, модалки, форма сохранения),
-  `/queue` — очередь и `state.tsv`. Оба экрана опрашивают `GET /api/job`.
+  `/` — экран архива разборов (таблица, фильтры, модалки, форма сохранения и
+  действий раунда), `/queue` — очередь и `state.tsv`. Оба экрана опрашивают
+  `GET /api/job`. Корень по умолчанию `D:\ai-queue`, переопределяется
+  переменной окружения `AI_QUEUE_ROOT`.
 - `inbox\` — входящие `.txt`; `done\` — успешно разобранные; `failed\` — ошибки.
 - `verdicts\<BaseName>.verdict.txt`, `prompts\<BaseName>.google.txt` — результаты.
 - `logs\` — полный лог вызова; `state.tsv` — статусы прогонов по SHA-256;
   `feed.lock` — только пока идёт `feed.ps1` (в git и снимок не входит).
 - `Анализ\<ДДММГГ>\Проекты\<проект>\` — архив разборов: `Вход\` (исходные
   `.txt`), `Вердикт opencode\<N>\`, `Промты гугл\`, `Анализ ИИ чатов\Анализ <модель>\`;
-  поддерживается плоская схема (во всех папках этапов одно базовое имя файла).
-  Вложенные раунды `Промты гугл\<N>\` — в `Что доделать.txt` (P1.011–P1.013).
-  `ui.py` читает архив и синхронизирует в него вердикт, промт и лог из очереди.
+  поддерживается плоская схема (во всех папках этапов одно базовое имя файла)
+  и вложенные раунды: `Промты гугл\<N>\<base>.txt` (ответ Google),
+  `Вердикт opencode\<N>\<base>.verdict.txt|.log|.google.txt`,
+  `Анализ ИИ чатов\Анализ <модель>\<base>.txt`. Пустые файлы (0 байт) строку
+  не создают. `ui.py` читает архив и синхронизирует в него вердикт, промт и лог
+  из очереди; `queue-map.json` (runtime, в git не входит) связывает файл
+  `inbox\` с проектом и раундом без угадывания по имени.
 - `Что доделать.txt` — только открытые пункты; `Что сделано.txt` — журнал закрытых фактов.
 
 ## Запуск и проверка
@@ -2305,17 +3003,32 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\ai-queue\test-feed.ps1
 python -m py_compile D:\ai-queue\ui.py
 ```
 
-API интерфейса (локально, `127.0.0.1`): `GET /api/archive` — строки архива,
+API интерфейса (локально, `127.0.0.1`): `GET /api/archive` — строки архива
+(плоские и раунды: `round`, `input`, `opencode`, `prompt`, `models`),
 `GET /api/job` — фоновая задача `{id, running, mode, started_at, finished_at,
-output}`. Все `POST` требуют `Content-Type: application/json` (иначе 415),
-тело не больше 5 МБ (иначе 413); переданный `Origin` допускается только
-`http://127.0.0.1:8765` или `http://localhost:8765` (иначе 403).
+output, project, dateKey, round, base, file, result}`. Все `POST` требуют
+`Content-Type: application/json` (иначе 415), тело не больше 5 МБ (иначе 413);
+переданный `Origin` допускается только `http://127.0.0.1:8765` или
+`http://localhost:8765` (иначе 403).
 
 - `POST /api/archive/save` (`project`, `slug`, `text`, `run`) — сохранить `.txt`
   в `Анализ\<ДДММГГ>\Проекты\<проект>\Вход` и `inbox\`, затем `state.tsv`:
   `run: false` → синхронно `feed.ps1 -SyncOnly`, ответ 200; `run: true` →
   фоновая задача `feed.ps1` + `sync_archive_from_queue()`, ответ 202
   `{job_id, message}`; если задача уже идёт — 409.
+- `POST /api/round/prompt` (`project`, `dateKey?`, `round`, `base?`, `text`, `run?`) —
+  сохранить ответ Google в `Промты гугл\<N>\<base>.txt` (по умолчанию
+  `base = N`): 200, а при `run: true` — фоновый запуск этого раунда
+  (`/api/round/run`), ответ 202/409.
+- `POST /api/round/analysis` (`project`, `dateKey?`, `round?`, `base?`, `model`,
+  `text`) — сохранить анализ модели в
+  `Анализ ИИ чатов\Анализ <модель>\<base>.txt`; модель `deepseek|qwen|kimi|claude`.
+- `POST /api/round/run` (`project`, `dateKey?`, `round`, `base?`) — положить
+  `Промты гугл\<N>\<base>.txt` в `inbox\` (запись в `queue-map.json`),
+  запустить `feed.ps1 -OnlyFile <файл>` фоново и разложить результат в
+  `Вердикт opencode\<N>\`: `.verdict.txt`, `.log`, `.google.txt`; 202/409.
+- `POST /api/round/next` (`project`, `dateKey?`, `fromRound?`, `text`, `run?`) —
+  сохранить ответ Google в `Промты гугл\<N+1>\<N+1>.txt` (следующий раунд).
 - `GET /api/state`, `POST /api/save`, `POST /api/run` — очередь: `run: true` и
   `/api/run` работают так же фоново (202/409), `run: false` синхронно
   регистрирует файл (200). Пока задача идёт, второй запуск получает 409.
@@ -2328,6 +3041,11 @@ output}`. Все `POST` требуют `Content-Type: application/json` (ина�
 
 По умолчанию запускается `opencode run --agent queue-readonly --model opencode/deepseek-v4.1-flash-free`
 без `--auto`; агент `queue-readonly` запрещает запись, shell и выход за пределы каталога.
+База знаний проверяется через read-only MCP-сервер `mcp-kb` (инструменты
+`search_docs`, `get_doc`, `list_docs`, `related_docs`, `check_project`); в
+`===GOOGLE_PROMPT===` агент передаёт только пути/заголовки документов и вопросы
+без больших цитат из базы. Если сервер недоступен, агент пишет «поиск по базе
+не вызывался».
 
 ## Ведение документации
 
@@ -2362,12 +3080,8 @@ output}`. Все `POST` требуют `Content-Type: application/json` (ина�
 # Что доделать — очередь D:\ai-queue
 
 Срез: 25.12.2026.
-Открыто / закрыто: 6 / 13. Закрытые пункты здесь не копятся — они перенесены в `Что сделано.txt`.
+Открыто / закрыто: 2 / 17. Закрытые пункты здесь не копятся — они перенесены в `Что сделано.txt`.
 
-- [ ] P1.011 — `ui.py`: вложенные раунды в архиве (`Промты гугл\<N>\*.txt`, `Вердикт opencode\<N>\<base>.verdict.txt|.log|.google.txt`, `Анализ ИИ чатов\Анализ <модель>\<base>.txt`) в `/api/archive` и таблице; плоская схема сохраняется, пустые файлы (0 байт) строку не создают; `Ai queue` показывает `Промты гугл\1\1.txt` и `2.txt` со статусом «ждёт Opencode» | доказательство: `python -m py_compile ui.py` — exit 0; HTTP-прогон без LLM: `/api/archive` содержит `Ai queue`, строки `1`/`2`, плоские проекты не изменились; JS экранов `node --check` — exit 0
-- [ ] P1.012 — `ui.py`: действия раунда — «Запустить Opencode» (вход раунда в `inbox` → фоновая задача `feed.ps1` → `sync_archive_from_queue()` в `Вердикт opencode\<N>` с `.verdict.txt`, `.log`, `.google.txt`), «Копировать промт для Google», «Следующий раунд» (сохраняет ответ Google в `Промты гугл\<N+1>\<N+1>.txt`), «Добавить анализ модели» (в `Анализ ИИ чатов\Анализ <модель>\<N>.txt`); недоделанный раунд возобновляется, номер не сгорает при ошибке; 202/409 как у существующей фоновой задачи | доказательство: HTTP-прогон без LLM с подменным `run_feed`: коды 200/202/400/409, файлы в нужных папках, повторный запуск не создаёт N+1; временные файлы удалены, `state.tsv` восстановлен побайтово
-- [ ] P1.013 — `ui.py`/`feed.ps1`: связь «файл в `inbox` → проект и раунд» (без угадывания по имени), обработка дубля SHA-256 в новом раунде (повторный текст не теряет вердикт: копируется существующий вердикт или выполняется явный повтор), при необходимости запуск только файла/раунда без обработки чужих файлов `inbox`; лог и промт попадают в `Вердикт opencode\<N>` | доказательство: `test-feed.ps1` — exit 0 с новым сценарием дубля в другом раунде; HTTP-прогон без LLM — вердикт и лог в `Вердикт opencode\<N>`, чужие файлы `inbox` не обработаны; временные артефакты удалены
-- [ ] P1.014 — `opencode.jsonc`/`agent-prompt.txt`: подключить read-only MCP-сервер базы знаний (`D:\info-main\00-Общее\tools\mcp-kb-server.mjs`) блоком `mcp` (`"mcp-kb": {"type": "local", "command": ["node", "D:/info-main/00-Общее/tools/mcp-kb-server.mjs"], "enabled": true}`) без изменения `agents.queue-readonly` (`external_directory: deny` остаётся); в `agent-prompt.txt` исправить путь (не `tools/mcp-kb`) и назвать инструменты `search_docs`/`get_doc`/`list_docs`; в `===GOOGLE_PROMPT===` передавать только пути/заголовки и вопросы без больших цитат из базы | доказательство: `opencode.jsonc` валиден, блок `mcp` и `queue-readonly` на месте; `node "D:\info-main\00-Общее\tools\mcp-kb-server.mjs" --self-test` — exit 0; живой прогон `feed.ps1` (LLM, вручную, не в автотестах) — в логе вызов MCP-инструмента, фразы «поиск по базе не вызывался» нет
 - [ ] P2.001 — `round.py` (по желанию): тонкая CLI-обёртка над функциями `ui.py` (`step`, `chat`), один номер раунда, буфер обмена без искажения кириллицы в Windows PowerShell 5.1 (UTF-8/Base64 или файл), без отдельной логики раскладки файлов | доказательство: `python -m py_compile round.py` — exit 0; CLI-прогон без LLM на временном каталоге — файлы раунда и `chat` в нужных папках, буфер обмена возвращается побайтово (проверка на кириллице)
 - [ ] P2.002 — `ui.py` (по желанию): карантинный экспорт только итогов `ПРИНЯТЬ` — карточка (дата, проект, раунд, SHA-256 входа, ссылка на `.verdict.txt`) в отдельную папку карантина вне `Анализ\`, без правки документов `00-Общее`; повтор по SHA-256 не создаёт дубль; запись только по явному подтверждению в UI/API | доказательство: HTTP-прогон без LLM на временном каталоге — карточка создана, дубль отклонён, исходные файлы базы и `state.tsv` побайтово не изменились, временные файлы удалены
 
@@ -2378,6 +3092,10 @@ output}`. Все `POST` требуют `Content-Type: application/json` (ина�
 
 Журнал закрытых фактов. Сверху — свежее. Формат: `ДД.ММ.ГГГГ — ID — короткий факт (доказательство)`.
 
+25.12.2026 — P1.014 — `opencode.jsonc`/`agent-prompt.txt`: добавлен блок `mcp` с read-only сервером `mcp-kb` (`node D:/info-main/00-Общее/tools/mcp-kb-server.mjs`), `agents.queue-readonly` с `external_directory: deny` не тронут; в промте исправлен путь и названы инструменты `search_docs`/`get_doc`/`list_docs` (`related_docs`, `check_project`), в `===GOOGLE_PROMPT===` запрещены большие цитаты из базы (доказательство: `python` JSON-проверка `opencode.jsonc` — exit 0, блок `mcp-kb` и `queue-readonly` на месте; `node "D:\info-main\00-Общее\tools\mcp-kb-server.mjs" --self-test` — 64/64 ok, exit 0; `opencode mcp list` — `mcp-kb connected`, exit 0; живой прогон `feed.ps1` на временном `-Root` с реальным LLM — exit 0 за 22 с, в логе вызовы `tools["mcp-kb"]`: `search_docs`, `get_doc`, `related_docs`, `list_docs`, вердикт `ПРИНЯТЬ`, фразы «поиск по базе не вызывался» нет; прямое чтение файла агентом отклонено `external_directory`, затем использован MCP; временный каталог удалён, `state.tsv` D:\ai-queue не менялся; не проверено: живой прогон именно в корне D:\ai-queue (использован временный `-Root`), реальный клик буфера обмена в браузере)
+25.12.2026 — P1.013 — `ui.py`/`feed.ps1`: связь `inbox`-файла с проектом/раундом через runtime `queue-map.json` (в `.gitignore`), `feed.ps1 -OnlyFile <имя>` обрабатывает только указанный файл, дубль SHA-256 получает строку-ссылку на существующие вердикт/промт/лог без вызова LLM, `sync_archive_from_queue()` кладёт вердикт/промт/лог в `Вердикт opencode\<N>` (доказательство: `test-feed.ps1` — exit 0, новый сценарий `-OnlyFile` + дубль в другом раунде: строка `скормил` унаследовала `verdict_file`/`google_prompt_file`/`log`, `inbox\foreign.txt` не тронут и в `state.tsv` не попал; HTTP-прогон без LLM на временном каталоге с fake `opencode.cmd`: `POST /api/round/run` 202 → `Вердикт opencode\1\2.verdict.txt`, `2.google.txt`, `2.log`, чужой `inbox\foreign_keep.txt` остался на месте; дубль в раунде 2 при `FAKE_OPENCODE_MODE=fail` всё равно 202/exit 0 и разложил копию в `Вердикт opencode\2\2.*`, `queue-map.json` очищен до `{}`, `state.tsv` D:\ai-queue побайтово не изменился, temp удалён; не проверено: гонки между несколькими внешними процессами помимо `feed.lock`)
+25.12.2026 — P1.012 — `ui.py`: действия раунда и API — `POST /api/round/prompt` (`Промты гугл\<N>\<base>.txt`, 200), `/api/round/analysis` (`Анализ ИИ чатов\Анализ <модель>\<base>.txt`, 200), `/api/round/next` (следующий `Промты гугл\<N+1>\<N+1>.txt`), `/api/round/run` (вход раунда в `inbox`, фоновая задача `feed.ps1 -OnlyFile`, 202/409, раскладка в `Вердикт opencode\<N>`), кнопки «Запустить Opencode», «Копировать промт для Google», «Следующий раунд», «Добавить анализ модели»; номер раунда не сгорает при повторном запуске (доказательство: HTTP-прогон без LLM на временном каталоге с fake `opencode.cmd`: 400 на пустой текст/неверный раунд/модель/несуществующий файл; 200 сохранения промта/анализа/следующего раунда 3; 202 запуск раунда 1 + немедленный 409; `/api/job` finished с `exit=0`, `verdict_short` `CLARIFY`, `google_prompt` `Round google prompt text`; файлы `1\2.verdict.txt`, `2.google.txt`, `2.log` созданы; JS обоих экранов `node --check` — exit 0; temp удалён, `state.tsv` D:\ai-queue не изменился; не проверено: реальный клик «Копировать промт» в браузере и живой LLM-прогон раунда)
+25.12.2026 — P1.011 — `ui.py`: вложенные раунды в `/api/archive` и таблице (`Промты гугл\<N>\<base>.txt`, `Вердикт opencode\<N>\<base>.verdict.txt|.txt|.log`, `.google.txt`, `Анализ ИИ чатов\Анализ <модель>\<base>.txt`), плоская схема сохранена, файлы 0 байт строку не создают, путь можно переопределить `AI_QUEUE_ROOT` для тестов (доказательство: `python -B -m py_compile ui.py` — exit 0; HTTP-прогон `GET /api/archive` на временном каталоге — ALL PASS: `Ai queue` строки round=1 base=1 (`скормил`, вердикт `УТОЧНИТЬ`, анализ deepseek) и base=2 (`ждёт Opencode`, вход из `Промты гугл\1\2.txt`), `empty.txt` отсутствует, плоский `info-main` — одна строка `note` с `round=None`, вердиктом, промтом и qwen; реальный `GET /api/archive`: проекты `Ai queue`/`Elv Landing`/`Elv test`/`info-main`, `Ai queue` round=1 base=1–4 (base=1 `скормил`, 2–4 `ждёт Opencode`), `state.tsv` sha не изменился; JS обоих экранов `node --check` — exit 0, исправлены экранированные обратные слэши в путях; temp удалён; не проверено: визуальный рендер в браузере)
 25.12.2026 — P1.010 — документация и снимок `test\` под `test-feed.ps1`, `feed.lock`, `state.tsv.<PID>.tmp`, фоновые задачи и `/api/job`: README (структура, команды, API, ритуал), `tools/build-test-snapshot.py` (10 источников, `test-feed.ps1` в `03-feed.txt` и `compact/02-code.txt`, исключения `feed.lock` и `state.tsv.*.tmp`), `test/README.md`, `test/01-context.txt`; снимок пересобран (доказательство: `python -B tools\build-test-snapshot.py` — exit 0, `python -B tools\build-test-snapshot.py --check` — exit 0; runtime-папки пусты, `state.tsv` — 81 байт, `feed.lock` отсутствует, `__pycache__` нет)
 25.12.2026 — P1.009 — `test-feed.ps1` (UTF-8 с BOM, 10 300 байт, 195 строк): автотест очереди с подменным `opencode.cmd` во временном `%TEMP%\ai-queue-test-*` — синтаксис, `-SyncOnly`, markdown-обёртка и маркеры, `-` вместо промта, промт, `--file`, дубликат по SHA-256, повтор после ошибки, занятый `feed.lock` (exit 75), отсутствие `state.tsv.<PID>.tmp` (доказательство: `powershell -NoProfile -ExecutionPolicy Bypass -File D:\ai-queue\test-feed.ps1` — exit 0, «OK: test-feed.ps1 прошёл все проверки.»; временный каталог удалён тестом)
 25.12.2026 — P1.008 — `ui.py`: лимит тела 5 МБ (413), `Origin` только `127.0.0.1:8765` / `localhost:8765` (403), `SAVE_LOCK` на сохранение и синхронизацию архива, фоновая задача `feed.ps1` (202 `{job_id}`, 409 при занятой), `GET /api/job` и опрос в обоих экранах (доказательство: `python -m py_compile ui.py` — exit 0; JS обоих экранов `node --check` — exit 0; HTTP-прогон без LLM с подменным `run_feed` на порту 8799 — ALL PASS: Origin 403/200, 413, 202, 409, `/api/job` running/finished/ошибка, старые 400/404 и синхронизация архива; временные файлы и `feed.lock` удалены, `state.tsv` восстановлен побайтово, 81 байт)
@@ -2405,5 +3123,6 @@ logs/
 state.tsv
 state.tsv.*.tmp
 feed.lock
+queue-map.json
 Анализ/
 __pycache__/

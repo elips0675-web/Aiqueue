@@ -2,6 +2,7 @@
 param(
     [string]$Root = 'D:\ai-queue',
     [switch]$SyncOnly,
+    [string]$OnlyFile = '',
     [string]$Agent = 'queue-readonly',
     [string]$Model = 'opencode/deepseek-v4.1-flash-free',
     [int]$LockWaitSeconds = 30
@@ -208,12 +209,24 @@ if (-not (Test-Path -LiteralPath $statePath -PathType Leaf) -or (Get-Item -Liter
 }
 
 $inboxFiles = @(Get-ChildItem -LiteralPath $inboxDir -File -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object Name)
+if ($OnlyFile -ne '') {
+    $onlyName = [System.IO.Path]::GetFileName($OnlyFile)
+    $inboxFiles = @($inboxFiles | Where-Object { $_.Name -eq $onlyName })
+}
 
 if ($SyncOnly) {
     foreach ($f in $inboxFiles) {
         $sha = Get-Sha256 $f.FullName
         $doneRow = $rows | Where-Object { $_.sha256 -eq $sha -and $_.status -eq 'скормил' } | Select-Object -First 1
         if ($doneRow) {
+            $dupRow = New-StateRow $sha $f.Name
+            $dupRow.status = 'скормил'
+            $dupRow.updated_at = Get-Timestamp
+            $dupRow.verdict_short = $doneRow.verdict_short
+            $dupRow.verdict_file = $doneRow.verdict_file
+            $dupRow.google_prompt_file = $doneRow.google_prompt_file
+            $dupRow.log = $doneRow.log
+            [void]$rows.Add($dupRow)
             [void](Move-ToDir $f.FullName $doneDir)
             continue
         }
@@ -238,10 +251,20 @@ if (Test-Path -LiteralPath $promptPath -PathType Leaf) {
 foreach ($f in $inboxFiles) {
     $sha = Get-Sha256 $f.FullName
 
-    # Дедупликация: уже успешно разобранный файл просто переносим в done\.
+    # Дедупликация: уже успешно разобранный файл переносим в done\ и
+    # добавляем строку-ссылку на существующие вердикт/промт/лог (без нового вызова).
     $doneRow = $rows | Where-Object { $_.sha256 -eq $sha -and $_.status -eq 'скормил' } | Select-Object -First 1
     if ($doneRow) {
+        $dupRow = New-StateRow $sha $f.Name
+        $dupRow.status = 'скормил'
+        $dupRow.updated_at = Get-Timestamp
+        $dupRow.verdict_short = $doneRow.verdict_short
+        $dupRow.verdict_file = $doneRow.verdict_file
+        $dupRow.google_prompt_file = $doneRow.google_prompt_file
+        $dupRow.log = $doneRow.log
+        [void]$rows.Add($dupRow)
         [void](Move-ToDir $f.FullName $doneDir)
+        Write-State $statePath $rows
         continue
     }
 

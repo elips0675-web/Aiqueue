@@ -8,5 +8,6 @@ logs/
 state.tsv
 state.tsv.*.tmp
 feed.lock
+queue-map.json
 Анализ/
 __pycache__/

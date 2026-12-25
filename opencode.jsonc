@@ -1,5 +1,12 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "mcp-kb": {
+      "type": "local",
+      "command": ["node", "D:/info-main/00-Общее/tools/mcp-kb-server.mjs"],
+      "enabled": true
+    }
+  },
   "agents": {
     "queue-readonly": {
       "description": "Read-only agent for D:\\ai-queue: reads the input file, may search the read-only MCP knowledge base, never edits files or runs shell commands.",

@@ -11,24 +11,36 @@ OpenCode в режиме только чтения и раскладывает �
 - `feed.ps1` — раздатчик очереди (UTF-8 с BOM, Windows PowerShell 5.1):
   межпроцессная блокировка `feed.lock` (занято дольше `-LockWaitSeconds`,
   по умолчанию 30 с → exit 75), запись `state.tsv` через `state.tsv.<PID>.tmp`,
-  при повторе файла с тем же SHA-256 обновляет `file`/`updated_at`.
+  `-OnlyFile <имя>` обрабатывает только указанный файл `inbox\`, при повторе
+  файла с тем же SHA-256 обновляет `file`/`updated_at`, а для уже успешного
+  дубля добавляет строку-ссылку на существующие вердикт, промт и лог без
+  повторного вызова OpenCode.
 - `test-feed.ps1` — автотест очереди с подменным `opencode.cmd` (UTF-8 с BOM):
   синтаксис, `-SyncOnly`, маркеры и markdown-обёртка, `-` вместо промта,
-  ветка `--file`, дубликат по SHA-256, повтор после ошибки, занятый `feed.lock`
-  (exit 75); работает во временном каталоге и не вызывает LLM.
-- `opencode.jsonc` — проектный конфиг OpenCode, агент `queue-readonly`.
+  ветка `--file`, дубликат по SHA-256 (строка-ссылка), `-OnlyFile` и дубль в
+  другом раунде без обработки чужих файлов, повтор после ошибки, занятый
+  `feed.lock` (exit 75); работает во временном каталоге и не вызывает LLM.
+- `opencode.jsonc` — проектный конфиг OpenCode: агент `queue-readonly` и
+  read-only MCP-сервер базы знаний `mcp-kb`
+  (`D:/info-main/00-Общее/tools/mcp-kb-server.mjs`).
 - `ui.py`, `start-ui.cmd` — локальный веб-интерфейс `http://127.0.0.1:8765/`:
-  `/` — экран архива разборов (таблица, фильтры, модалки, форма сохранения),
-  `/queue` — очередь и `state.tsv`. Оба экрана опрашивают `GET /api/job`.
+  `/` — экран архива разборов (таблица, фильтры, модалки, форма сохранения и
+  действий раунда), `/queue` — очередь и `state.tsv`. Оба экрана опрашивают
+  `GET /api/job`. Корень по умолчанию `D:\ai-queue`, переопределяется
+  переменной окружения `AI_QUEUE_ROOT`.
 - `inbox\` — входящие `.txt`; `done\` — успешно разобранные; `failed\` — ошибки.
 - `verdicts\<BaseName>.verdict.txt`, `prompts\<BaseName>.google.txt` — результаты.
 - `logs\` — полный лог вызова; `state.tsv` — статусы прогонов по SHA-256;
   `feed.lock` — только пока идёт `feed.ps1` (в git и снимок не входит).
 - `Анализ\<ДДММГГ>\Проекты\<проект>\` — архив разборов: `Вход\` (исходные
   `.txt`), `Вердикт opencode\<N>\`, `Промты гугл\`, `Анализ ИИ чатов\Анализ <модель>\`;
-  поддерживается плоская схема (во всех папках этапов одно базовое имя файла).
-  Вложенные раунды `Промты гугл\<N>\` — в `Что доделать.txt` (P1.011–P1.013).
-  `ui.py` читает архив и синхронизирует в него вердикт, промт и лог из очереди.
+  поддерживается плоская схема (во всех папках этапов одно базовое имя файла)
+  и вложенные раунды: `Промты гугл\<N>\<base>.txt` (ответ Google),
+  `Вердикт opencode\<N>\<base>.verdict.txt|.log|.google.txt`,
+  `Анализ ИИ чатов\Анализ <модель>\<base>.txt`. Пустые файлы (0 байт) строку
+  не создают. `ui.py` читает архив и синхронизирует в него вердикт, промт и лог
+  из очереди; `queue-map.json` (runtime, в git не входит) связывает файл
+  `inbox\` с проектом и раундом без угадывания по имени.
 - `Что доделать.txt` — только открытые пункты; `Что сделано.txt` — журнал закрытых фактов.
 
 ## Запуск и проверка
@@ -53,17 +65,32 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\ai-queue\test-feed.ps1
 python -m py_compile D:\ai-queue\ui.py
 ```
 
-API интерфейса (локально, `127.0.0.1`): `GET /api/archive` — строки архива,
+API интерфейса (локально, `127.0.0.1`): `GET /api/archive` — строки архива
+(плоские и раунды: `round`, `input`, `opencode`, `prompt`, `models`),
 `GET /api/job` — фоновая задача `{id, running, mode, started_at, finished_at,
-output}`. Все `POST` требуют `Content-Type: application/json` (иначе 415),
-тело не больше 5 МБ (иначе 413); переданный `Origin` допускается только
-`http://127.0.0.1:8765` или `http://localhost:8765` (иначе 403).
+output, project, dateKey, round, base, file, result}`. Все `POST` требуют
+`Content-Type: application/json` (иначе 415), тело не больше 5 МБ (иначе 413);
+переданный `Origin` допускается только `http://127.0.0.1:8765` или
+`http://localhost:8765` (иначе 403).
 
 - `POST /api/archive/save` (`project`, `slug`, `text`, `run`) — сохранить `.txt`
   в `Анализ\<ДДММГГ>\Проекты\<проект>\Вход` и `inbox\`, затем `state.tsv`:
   `run: false` → синхронно `feed.ps1 -SyncOnly`, ответ 200; `run: true` →
   фоновая задача `feed.ps1` + `sync_archive_from_queue()`, ответ 202
   `{job_id, message}`; если задача уже идёт — 409.
+- `POST /api/round/prompt` (`project`, `dateKey?`, `round`, `base?`, `text`, `run?`) —
+  сохранить ответ Google в `Промты гугл\<N>\<base>.txt` (по умолчанию
+  `base = N`): 200, а при `run: true` — фоновый запуск этого раунда
+  (`/api/round/run`), ответ 202/409.
+- `POST /api/round/analysis` (`project`, `dateKey?`, `round?`, `base?`, `model`,
+  `text`) — сохранить анализ модели в
+  `Анализ ИИ чатов\Анализ <модель>\<base>.txt`; модель `deepseek|qwen|kimi|claude`.
+- `POST /api/round/run` (`project`, `dateKey?`, `round`, `base?`) — положить
+  `Промты гугл\<N>\<base>.txt` в `inbox\` (запись в `queue-map.json`),
+  запустить `feed.ps1 -OnlyFile <файл>` фоново и разложить результат в
+  `Вердикт opencode\<N>\`: `.verdict.txt`, `.log`, `.google.txt`; 202/409.
+- `POST /api/round/next` (`project`, `dateKey?`, `fromRound?`, `text`, `run?`) —
+  сохранить ответ Google в `Промты гугл\<N+1>\<N+1>.txt` (следующий раунд).
 - `GET /api/state`, `POST /api/save`, `POST /api/run` — очередь: `run: true` и
   `/api/run` работают так же фоново (202/409), `run: false` синхронно
   регистрирует файл (200). Пока задача идёт, второй запуск получает 409.
@@ -76,6 +103,11 @@ output}`. Все `POST` требуют `Content-Type: application/json` (ина�
 
 По умолчанию запускается `opencode run --agent queue-readonly --model opencode/deepseek-v4.1-flash-free`
 без `--auto`; агент `queue-readonly` запрещает запись, shell и выход за пределы каталога.
+База знаний проверяется через read-only MCP-сервер `mcp-kb` (инструменты
+`search_docs`, `get_doc`, `list_docs`, `related_docs`, `check_project`); в
+`===GOOGLE_PROMPT===` агент передаёт только пути/заголовки документов и вопросы
+без больших цитат из базы. Если сервер недоступен, агент пишет «поиск по базе
+не вызывался».
 
 ## Ведение документации
 
