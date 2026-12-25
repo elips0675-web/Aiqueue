@@ -148,6 +148,10 @@ HTML_ARCHIVE = """<!doctype html>
       </select>
     </label>
   </div>
+  <div class="row">
+    <button type="button" onclick="pasteFromClipboard()">Вставить из буфера</button>
+    <button type="button" onclick="clearBody()">Очистить</button>
+  </div>
   <textarea id="body" placeholder="Вставьте сюда ответ из режима ИИ Google или анализ другой модели..."></textarea>
   <div class="row">
     <button onclick="saveRoundPrompt(false)">Ответ Google → Промты гугл</button>
@@ -242,6 +246,62 @@ const badgeHtml = (text, onclick) =>
 const pre = t => `<pre>${esc(t)}</pre>`;
 
 function setMsg(text){ document.getElementById('msg').textContent = text || ''; }
+
+function cleanPastedText(raw, stats){
+  let text = String(raw == null ? '' : raw);
+  text = text.split('\\r\\n').join('\\n').split('\\r').join('\\n');
+  const lines = text.split('\\n');
+  const kept = [];
+  let removed = 0;
+  for (const line of lines){
+    const norm = line.trim().toLowerCase();
+    if (norm === 'используйте код с осторожностью.' || norm === 'используйте код с осторожностью' ||
+        norm === 'use code with caution.' || norm === 'use code with caution'){
+      removed++;
+      continue;
+    }
+    kept.push(line);
+  }
+  const outLines = [];
+  let blankRun = 0;
+  for (const line of kept){
+    if (line.trim() === ''){
+      blankRun++;
+      if (blankRun <= 2) outLines.push(line);
+    } else {
+      blankRun = 0;
+      outLines.push(line);
+    }
+  }
+  if (stats) stats.removedServiceLines = removed;
+  return outLines.join('\\n').trim();
+}
+
+function clearBody(){
+  const el = document.getElementById('body');
+  el.value = '';
+  el.focus();
+}
+
+async function pasteFromClipboard(){
+  const body = document.getElementById('body');
+  let raw;
+  try {
+    raw = await navigator.clipboard.readText();
+  } catch (e) {
+    setMsg('Не удалось прочитать буфер обмена. Вставьте текст вручную через Ctrl+V.');
+    return;
+  }
+  const stats = {removedServiceLines: 0};
+  const text = cleanPastedText(raw, stats);
+  if (!text){
+    setMsg('Буфер обмена пуст.');
+    return;
+  }
+  body.value = text;
+  body.focus();
+  setMsg('Вставлено из буфера: ' + text.length + ' симв., удалено служебных строк: ' + stats.removedServiceLines + '.');
+}
 
 function fillProjectSelect(){
   const el = document.getElementById('project');
@@ -565,6 +625,10 @@ HTML_QUEUE = """<!doctype html>
     <button onclick="saveAndRun()">Сохранить и скормить OpenCode</button>
     <button onclick="runNext()">Скормить всю очередь inbox</button>
   </div>
+  <div>
+    <button type="button" onclick="pasteFromClipboard()">Вставить из буфера</button>
+    <button type="button" onclick="clearBody()">Очистить</button>
+  </div>
   <textarea id="body" placeholder="Вставьте сюда ответ из режима ИИ Google..."></textarea>
   <pre id="out">Готово.</pre>
   <table id="tbl">
@@ -573,6 +637,64 @@ HTML_QUEUE = """<!doctype html>
   </table>
 <script>
 let pollTimer = null;
+function setOut(text){ document.getElementById('out').textContent = text || ''; }
+
+function cleanPastedText(raw, stats){
+  let text = String(raw == null ? '' : raw);
+  text = text.split('\\r\\n').join('\\n').split('\\r').join('\\n');
+  const lines = text.split('\\n');
+  const kept = [];
+  let removed = 0;
+  for (const line of lines){
+    const norm = line.trim().toLowerCase();
+    if (norm === 'используйте код с осторожностью.' || norm === 'используйте код с осторожностью' ||
+        norm === 'use code with caution.' || norm === 'use code with caution'){
+      removed++;
+      continue;
+    }
+    kept.push(line);
+  }
+  const outLines = [];
+  let blankRun = 0;
+  for (const line of kept){
+    if (line.trim() === ''){
+      blankRun++;
+      if (blankRun <= 2) outLines.push(line);
+    } else {
+      blankRun = 0;
+      outLines.push(line);
+    }
+  }
+  if (stats) stats.removedServiceLines = removed;
+  return outLines.join('\\n').trim();
+}
+
+function clearBody(){
+  const el = document.getElementById('body');
+  el.value = '';
+  el.focus();
+}
+
+async function pasteFromClipboard(){
+  const body = document.getElementById('body');
+  let raw;
+  try {
+    raw = await navigator.clipboard.readText();
+  } catch (e) {
+    setOut('Не удалось прочитать буфер обмена. Вставьте текст вручную через Ctrl+V.');
+    return;
+  }
+  const stats = {removedServiceLines: 0};
+  const text = cleanPastedText(raw, stats);
+  if (!text){
+    setOut('Буфер обмена пуст.');
+    return;
+  }
+  body.value = text;
+  body.focus();
+  setOut('Вставлено из буфера: ' + text.length + ' симв., удалено служебных строк: ' + stats.removedServiceLines + '.');
+}
+
 async function refresh() {
   const r = await fetch('/api/state');
   const rows = await r.json();

@@ -24,8 +24,9 @@
 статус `скормил`): по одному файлу в `done/`, `verdicts/`, `logs/`; `inbox/`,
 `failed/`, `prompts/`, `quarantine/` пусты; `state.tsv` — 1 строка данных.
 `feed.lock` — пустой файл (остаётся после запуска `feed.ps1`). В
-`Что доделать.txt` открытых пунктов нет (`открыто / закрыто: 0 / 19`), в
-`Что сделано.txt` — 19 записей (AQ-001–AQ-003, P1.001–P1.014, P2.001–P2.002).
+`Что доделать.txt` открыт 1 пункт (`открыто / закрыто: 1 / 20`: P2.004 — агент
+с браузерным MCP `browse` для «Режима ИИ Google» без ключей), в
+`Что сделано.txt` — 20 записей (AQ-001–AQ-003, P1.001–P1.014, P2.001–P2.003).
 
 ## 1. Назначение
 
@@ -61,12 +62,12 @@
 | `test-feed.ps1` | Автотест очереди с подменным `opencode.cmd` (UTF-8 с BOM), 13 669 байт, 228 строк |
 | `agent-prompt.txt` | Системный промт разбора (UTF-8 без BOM), 4 022 байт, 31 строка: путь к `mcp-kb-server.mjs` и инструменты MCP |
 | `opencode.jsonc` | Проектный конфиг OpenCode: агент `queue-readonly` с запретами и MCP-сервер `mcp-kb` |
-| `ui.py` | Локальный веб-интерфейс: архив разборов (`/`), очередь (`/queue`), вложенные раунды, API раундов и карантинного экспорта, Python 3, stdlib, 71 093 байт, 1 758 строк |
+| `ui.py` | Локальный веб-интерфейс: архив разборов (`/`), очередь (`/queue`), вложенные раунды, API раундов и карантинного экспорта, кнопки вставки/очистки поля, Python 3, stdlib, 75 008 байт, 1 880 строк |
 | `start-ui.cmd` | Запуск `ui.py` из `D:\ai-queue`, 56 байт |
 | `round.py` | Тонкая CLI-обёртка над функциями `ui.py`: `step` (сохранить ответ Google, `--run` — запустить и дождаться `feed.ps1`), `chat` (итог раунда, анализ модели, копирование промта/вердикта); буфер обмена через PowerShell UTF-8/Base64, 8 347 байт, 223 строки |
 | `README.md` | Правила, структура, команды, API раундов и карантина, MCP, «Ведение документации», 12 984 байт, 157 строк |
-| `Что доделать.txt` | Бэклог: только открытые пункты (сейчас открытых нет) |
-| `Что сделано.txt` | Журнал закрытых фактов с доказательствами (19 записей) |
+| `Что доделать.txt` | Бэклог: только открытые пункты (сейчас 1: P2.004 — агент с браузерным MCP `browse` для «Режима ИИ Google» без ключей) |
+| `Что сделано.txt` | Журнал закрытых фактов с доказательствами (20 записей) |
 | `.gitignore` | Скрывает runtime-данные, `queue-map.json`, `quarantine/`, `feed.lock`, `state.tsv.*.tmp`, `Анализ/`, `__pycache__/` |
 | `tools/build-test-snapshot.py` | Генератор этого снимка, `--check` проверяет актуальность (в тела файлов не входит); git-метаданные — только ветка, без `commit`/`dirty`, поэтому проверка не ломается после коммитов |
 | `test/snapshot-manifest.json` | Машинное описание снимка: 11 источников, исключения, покрытие, выходы, SHA-256 |
@@ -399,7 +400,7 @@ websearch, browser, skill, subagent, question, `external_directory`; отдел�
   плоская строка — отдельная карточка, её дубль — 409; исходные файлы и
   `state.tsv` побайтово не изменились; JS обоих экранов `node --check` —
   exit 0; временный каталог удалён.
-- Открытых пунктов в `Что доделать.txt` нет.
+- Открыт 1 пункт в `Что доделать.txt`: P2.004 (агент с `browse` для «Режима ИИ Google» без ключей).
 
 Проверено: `test-feed.ps1` — exit 0 («OK: test-feed.ps1 прошёл все
 проверки.»); HTTP-прогон без LLM `ui.py` — ALL PASS; JS обоих экранов
@@ -494,10 +495,10 @@ LLM на временном `-Root` — exit 0, MCP-инструменты вы�
 | `test-feed.ps1` | 13669 | 228 | да | `26428628d2d44acb7c77f75ee3f5bfd0adba01ba2db2b0e5d2527a1c92d1e25e` |
 | `opencode.jsonc` | 1507 | 33 | нет | `6f64cd42a7cc03077e7ddc5bc84f078cc79de97f11ed7ad8fec0375d0de315a1` |
 | `start-ui.cmd` | 56 | 3 | нет | `97993dd25f02a200058c643fb0fbbc98b6b8afd50654065db3065f967c528a23` |
-| `ui.py` | 71093 | 1758 | нет | `816a5495afac7131008d19aab5a6d44410d1e469726c38dba4a7d0cfedd6896a` |
+| `ui.py` | 75008 | 1880 | нет | `16b131a824ed27471ee9b23fde31b959b50bd4652b5df87f682c503a600ed77f` |
 | `round.py` | 8347 | 223 | нет | `cbf7a476d8afae2e258ef0a0cc848222a183ba350c9d07aeae42cee7a9c2d9c6` |
-| `Что доделать.txt` | 246 | 4 | нет | `de647b96b010ff4b0641636467aac7eae54882aa9f84ce76182a0741ea738065` |
-| `Что сделано.txt` | 16995 | 23 | нет | `b53fbe490378d47e3e42b3968d77b4e77a71a23f26974518e789fc80977a7f47` |
+| `Что доделать.txt` | 1153 | 6 | нет | `e3b22a2cd6ad09561505292c2f09e29bac73d0d716b539998c55fb2125f6a95f` |
+| `Что сделано.txt` | 19423 | 24 | нет | `f9792c4d8fd8f4579eaf9b8e591f37d672c0c2feb3cbd895d37b8f1efa44aa64` |
 
 ## Служебные файлы
 
@@ -1397,6 +1398,10 @@ HTML_ARCHIVE = """<!doctype html>
       </select>
     </label>
   </div>
+  <div class="row">
+    <button type="button" onclick="pasteFromClipboard()">Вставить из буфера</button>
+    <button type="button" onclick="clearBody()">Очистить</button>
+  </div>
   <textarea id="body" placeholder="Вставьте сюда ответ из режима ИИ Google или анализ другой модели..."></textarea>
   <div class="row">
     <button onclick="saveRoundPrompt(false)">Ответ Google → Промты гугл</button>
@@ -1491,6 +1496,62 @@ const badgeHtml = (text, onclick) =>
 const pre = t => `<pre>${esc(t)}</pre>`;
 
 function setMsg(text){ document.getElementById('msg').textContent = text || ''; }
+
+function cleanPastedText(raw, stats){
+  let text = String(raw == null ? '' : raw);
+  text = text.split('\\r\\n').join('\\n').split('\\r').join('\\n');
+  const lines = text.split('\\n');
+  const kept = [];
+  let removed = 0;
+  for (const line of lines){
+    const norm = line.trim().toLowerCase();
+    if (norm === 'используйте код с осторожностью.' || norm === 'используйте код с осторожностью' ||
+        norm === 'use code with caution.' || norm === 'use code with caution'){
+      removed++;
+      continue;
+    }
+    kept.push(line);
+  }
+  const outLines = [];
+  let blankRun = 0;
+  for (const line of kept){
+    if (line.trim() === ''){
+      blankRun++;
+      if (blankRun <= 2) outLines.push(line);
+    } else {
+      blankRun = 0;
+      outLines.push(line);
+    }
+  }
+  if (stats) stats.removedServiceLines = removed;
+  return outLines.join('\\n').trim();
+}
+
+function clearBody(){
+  const el = document.getElementById('body');
+  el.value = '';
+  el.focus();
+}
+
+async function pasteFromClipboard(){
+  const body = document.getElementById('body');
+  let raw;
+  try {
+    raw = await navigator.clipboard.readText();
+  } catch (e) {
+    setMsg('Не удалось прочитать буфер обмена. Вставьте текст вручную через Ctrl+V.');
+    return;
+  }
+  const stats = {removedServiceLines: 0};
+  const text = cleanPastedText(raw, stats);
+  if (!text){
+    setMsg('Буфер обмена пуст.');
+    return;
+  }
+  body.value = text;
+  body.focus();
+  setMsg('Вставлено из буфера: ' + text.length + ' симв., удалено служебных строк: ' + stats.removedServiceLines + '.');
+}
 
 function fillProjectSelect(){
   const el = document.getElementById('project');
@@ -1814,6 +1875,10 @@ HTML_QUEUE = """<!doctype html>
     <button onclick="saveAndRun()">Сохранить и скормить OpenCode</button>
     <button onclick="runNext()">Скормить всю очередь inbox</button>
   </div>
+  <div>
+    <button type="button" onclick="pasteFromClipboard()">Вставить из буфера</button>
+    <button type="button" onclick="clearBody()">Очистить</button>
+  </div>
   <textarea id="body" placeholder="Вставьте сюда ответ из режима ИИ Google..."></textarea>
   <pre id="out">Готово.</pre>
   <table id="tbl">
@@ -1822,6 +1887,64 @@ HTML_QUEUE = """<!doctype html>
   </table>
 <script>
 let pollTimer = null;
+function setOut(text){ document.getElementById('out').textContent = text || ''; }
+
+function cleanPastedText(raw, stats){
+  let text = String(raw == null ? '' : raw);
+  text = text.split('\\r\\n').join('\\n').split('\\r').join('\\n');
+  const lines = text.split('\\n');
+  const kept = [];
+  let removed = 0;
+  for (const line of lines){
+    const norm = line.trim().toLowerCase();
+    if (norm === 'используйте код с осторожностью.' || norm === 'используйте код с осторожностью' ||
+        norm === 'use code with caution.' || norm === 'use code with caution'){
+      removed++;
+      continue;
+    }
+    kept.push(line);
+  }
+  const outLines = [];
+  let blankRun = 0;
+  for (const line of kept){
+    if (line.trim() === ''){
+      blankRun++;
+      if (blankRun <= 2) outLines.push(line);
+    } else {
+      blankRun = 0;
+      outLines.push(line);
+    }
+  }
+  if (stats) stats.removedServiceLines = removed;
+  return outLines.join('\\n').trim();
+}
+
+function clearBody(){
+  const el = document.getElementById('body');
+  el.value = '';
+  el.focus();
+}
+
+async function pasteFromClipboard(){
+  const body = document.getElementById('body');
+  let raw;
+  try {
+    raw = await navigator.clipboard.readText();
+  } catch (e) {
+    setOut('Не удалось прочитать буфер обмена. Вставьте текст вручную через Ctrl+V.');
+    return;
+  }
+  const stats = {removedServiceLines: 0};
+  const text = cleanPastedText(raw, stats);
+  if (!text){
+    setOut('Буфер обмена пуст.');
+    return;
+  }
+  body.value = text;
+  body.focus();
+  setOut('Вставлено из буфера: ' + text.length + ' симв., удалено служебных строк: ' + stats.removedServiceLines + '.');
+}
+
 async function refresh() {
   const r = await fetch('/api/state');
   const rows = await r.json();
@@ -3503,7 +3626,9 @@ output, project, dateKey, round, base, file, result}`. Все `POST` требу�
 # Что доделать — очередь D:\ai-queue
 
 Срез: 25.12.2026.
-Открыто / закрыто: 0 / 19. Закрытые пункты здесь не копятся — они перенесены в `Что сделано.txt`.
+Открыто / закрыто: 1 / 20. Закрытые пункты здесь не копятся — они перенесены в `Что сделано.txt`.
+
+- [ ] P2.004 — OpenCode без ключей: отдельный агент с браузерным MCP `browse` (реальный Chrome с залогиненным Google) для цикла «вопрос → ответ» с «Режимом ИИ Google» (`google.com/aimode` / `gemini.google.com`) в одном окне без `ui.py`, буфера обмена и API-ключей; `queue-readonly` не расширять (`browser` остаётся запрещён); при желании — субагент на бесплатной модели `opencode/*` как второе мнение | доказательство: пробный сеанс OpenCode с новым агентом (`browser` разрешён): открыт `google.com/aimode`, задан вопрос, прочитан ответ; `opencode mcp list` — `browse connected`; `queue-readonly` без изменений
 
 
 ===== FILE: Что сделано.txt =====
@@ -3512,6 +3637,7 @@ output, project, dateKey, round, base, file, result}`. Все `POST` требу�
 
 Журнал закрытых фактов. Сверху — свежее. Формат: `ДД.ММ.ГГГГ — ID — короткий факт (доказательство)`.
 
+25.12.2026 — P2.003 — `ui.py`: кнопки «Вставить из буфера» и «Очистить» над `<textarea id="body">` на экранах архива (`/`, `/archive`) и очереди (`/queue`), общая функция `cleanPastedText(raw)` в inline `<script>` обоих экранов: нормализует `\r\n`/`\r` → `\n`, удаляет отдельные строки-подписи чатов `Используйте код с осторожностью.`/`Use code with caution.` без точки и без учёта регистра/пробелов по краям, схлопывает 3+ пустые строки подряд до 2 и обрезает края через `.trim()`; `pasteFromClipboard()` читает `navigator.clipboard.readText()`, при непустом результате подставляет текст, фокусирует поле и пишет число символов и удалённых служебных строк в `setMsg` на архиве и `#out` на очереди, при пустом буфере — «Буфер обмена пуст.», при отказе доступа — подсказку про Ctrl+V; `clearBody()` очищает поле и фокусирует его (доказательство: `python -B -m py_compile ui.py` — exit 0; inline `<script>` `HTML_ARCHIVE` и `HTML_QUEUE` сохранены и проверены `node --check` — exit 0; `node -e` на `cleanPastedText` обоих экранов — CLEAN_TEST_OK: из примера с `  Используйте код с осторожностью.  `, `console.log("ok");`, тремя пустыми строками и `Use code with caution.` получено `console.log("ok");\n\n\nКонец` и `removed: 2`, строка кода с текстом подписи внутри сохранена, 4 пустые строки подряд → 2; `test-ui.py` в `D:\ai-queue` отсутствует; `python -B tools\build-test-snapshot.py` — exit 0, `--check` — exit 0; `ui.py` перезапущен через `start-ui.cmd`, `GET /`, `GET /queue`, `GET /archive` — HTTP 200, «Вставить из буфера» и `cleanPastedText` присутствуют; не проверено: реальный клик в браузере и выдача разрешения на чтение буфера обмена)
 25.12.2026 — P2.002 — `ui.py`: карантинный экспорт итогов `ПРИНЯТЬ` — `POST /api/quarantine/export` требует явного `confirm: true` (иначе 400), принимает только вердикт с первой строкой `ПРИНЯТЬ` (иначе 400), создаёт карточку `quarantine\<SHA-256 входа>.md` (дата, проект, раунд, файл, SHA-256 входа, путь и рабочая ссылка на `.verdict.txt`), поддерживает плоские строки и раунды; повтор по SHA-256 — 409 без новой карточки; кнопка «Экспорт в карантин» в модалке с `confirm()`; `quarantine/` в `.gitignore`; вне `Анализ\`, `D:\info-main\00-Общее` не затрагивается (доказательство: HTTP-прогон без LLM на временном `AI_QUEUE_ROOT`: без подтверждения/`confirm:false` 400 и папка карантина не создана, `УТОЧНИТЬ` 400, `ПРИНЯТЬ` 200 и карточка с полями и ссылкой, разрешающейся в `1.verdict.txt`, повтор 409 и одна карточка, плоский `note` 200 и дубль 409; SHA-256 всех исходных файлов и `state.tsv` временного каталога совпали до/после; `py_compile ui.py` exit 0, JS обоих экранов `node --check` exit 0; временный каталог удалён; не проверено: визуальный клик кнопки и диалог `confirm()` в браузере)
 25.12.2026 — P2.001 — `round.py`: тонкая CLI-обёртка над `ui.py` без своей логики раскладки — `step` (`save_round_prompt`, при `--run` ожидание `CURRENT_JOB` и `round_result`), `chat` (`round_result`, сохранение анализа модели через `save_round_analysis`, копирование промта/вердикта); буфер обмена через PowerShell `Set-Clipboard`/`Get-Clipboard -Raw` с UTF-8/Base64 и `-EncodedCommand`, `--root` выставляет `AI_QUEUE_ROOT` до импорта `ui` (доказательство: `python -B -m py_compile round.py` — exit 0; CLI-прогон без LLM на временном каталоге с подменным `opencode.cmd`: `step --run` создал `Промты гугл\1\1.txt` с кириллицей, `Вердикт opencode\1\1.verdict.txt`, `1.google.txt`, `1.log` и строку `скормил` в `state.tsv`; `chat --copy prompt` и `--copy verdict` скопировали нужный текст, `chat --model deepseek --text-file ... --json` создал `Анализ ИИ чатов\Анализ deepseek\1.txt`; кириллица в буфере обмена вернулась побайтово; `step` без `--run` только сохранил файл; временный каталог удалён; не проверено: запуск на реальном `D:\ai-queue` и визуальная вставка в Google/другом приложении)
 25.12.2026 — P1.014 — `opencode.jsonc`/`agent-prompt.txt`: добавлен блок `mcp` с read-only сервером `mcp-kb` (`node D:/info-main/00-Общее/tools/mcp-kb-server.mjs`), `agents.queue-readonly` с `external_directory: deny` не тронут; в промте исправлен путь и названы инструменты `search_docs`/`get_doc`/`list_docs` (`related_docs`, `check_project`), в `===GOOGLE_PROMPT===` запрещены большие цитаты из базы (доказательство: `python` JSON-проверка `opencode.jsonc` — exit 0, блок `mcp-kb` и `queue-readonly` на месте; `node "D:\info-main\00-Общее\tools\mcp-kb-server.mjs" --self-test` — 64/64 ok, exit 0; `opencode mcp list` — `mcp-kb connected`, exit 0; живой прогон `feed.ps1` на временном `-Root` с реальным LLM — exit 0 за 22 с, в логе вызовы `tools["mcp-kb"]`: `search_docs`, `get_doc`, `related_docs`, `list_docs`, вердикт `ПРИНЯТЬ`, фразы «поиск по базе не вызывался» нет; прямое чтение файла агентом отклонено `external_directory`, затем использован MCP; временный каталог удалён, `state.tsv` D:\ai-queue не менялся; не проверено: живой прогон именно в корне D:\ai-queue (использован временный `-Root`), реальный клик буфера обмена в браузере)

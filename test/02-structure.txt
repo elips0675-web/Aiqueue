@@ -13,10 +13,10 @@
 | `test-feed.ps1` | 13669 | 228 | да | `26428628d2d44acb7c77f75ee3f5bfd0adba01ba2db2b0e5d2527a1c92d1e25e` |
 | `opencode.jsonc` | 1507 | 33 | нет | `6f64cd42a7cc03077e7ddc5bc84f078cc79de97f11ed7ad8fec0375d0de315a1` |
 | `start-ui.cmd` | 56 | 3 | нет | `97993dd25f02a200058c643fb0fbbc98b6b8afd50654065db3065f967c528a23` |
-| `ui.py` | 71093 | 1758 | нет | `816a5495afac7131008d19aab5a6d44410d1e469726c38dba4a7d0cfedd6896a` |
+| `ui.py` | 75008 | 1880 | нет | `16b131a824ed27471ee9b23fde31b959b50bd4652b5df87f682c503a600ed77f` |
 | `round.py` | 8347 | 223 | нет | `cbf7a476d8afae2e258ef0a0cc848222a183ba350c9d07aeae42cee7a9c2d9c6` |
-| `Что доделать.txt` | 246 | 4 | нет | `de647b96b010ff4b0641636467aac7eae54882aa9f84ce76182a0741ea738065` |
-| `Что сделано.txt` | 16995 | 23 | нет | `b53fbe490378d47e3e42b3968d77b4e77a71a23f26974518e789fc80977a7f47` |
+| `Что доделать.txt` | 1153 | 6 | нет | `e3b22a2cd6ad09561505292c2f09e29bac73d0d716b539998c55fb2125f6a95f` |
+| `Что сделано.txt` | 19423 | 24 | нет | `f9792c4d8fd8f4579eaf9b8e591f37d672c0c2feb3cbd895d37b8f1efa44aa64` |
 
 ## Служебные файлы
 
