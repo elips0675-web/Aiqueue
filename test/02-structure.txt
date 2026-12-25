@@ -2,24 +2,25 @@
 
 Срез: 25.12.2026. Ветка git: `master`.
 
-## Файлы проекта (10)
+## Файлы проекта (11)
 
 | Файл | Байт | Строк | BOM | SHA-256 |
 |---|---:|---:|---|---|
-| `.gitignore` | 214 | 13 | нет | `61a96b06db97ce42716281f5b47a8f1f1f81861aaa3b6d485d52679ab451261f` |
-| `README.md` | 10933 | 137 | нет | `bab43a4da16551e3741cece7cee85b4b8ab5d9a87e6760bfed3ce9cdee37d27d` |
+| `.gitignore` | 226 | 14 | нет | `5f857d1a8377a3dbf7377c88c735459d7ce89ecee5a51ac1c1e785f57250e289` |
+| `README.md` | 12984 | 157 | нет | `e7ab20af7690dd806c751719e51a8662c29c6f34eb799670f291d7772b8092e4` |
 | `agent-prompt.txt` | 4022 | 31 | нет | `2fe3e61c8045a746634e079c9719ba2dc4441c41436ae26601e8b4e2ed2ed178` |
 | `feed.ps1` | 14893 | 405 | да | `a194b0b8035909c7a78bc3f6e4d690e0100c8f017518baacb98951bcf7497074` |
 | `test-feed.ps1` | 13669 | 228 | да | `26428628d2d44acb7c77f75ee3f5bfd0adba01ba2db2b0e5d2527a1c92d1e25e` |
 | `opencode.jsonc` | 1507 | 33 | нет | `6f64cd42a7cc03077e7ddc5bc84f078cc79de97f11ed7ad8fec0375d0de315a1` |
 | `start-ui.cmd` | 56 | 3 | нет | `97993dd25f02a200058c643fb0fbbc98b6b8afd50654065db3065f967c528a23` |
-| `ui.py` | 66028 | 1633 | нет | `9010524617e46fb686ec6cb9a84eae73e4d12163af0f659a54997c74e1b90fd4` |
-| `Что доделать.txt` | 1763 | 7 | нет | `caaaf2833838c6faca97c71ff2f0ac47f7231eaadb1549282dc6312d0db6dff8` |
-| `Что сделано.txt` | 13783 | 21 | нет | `d1ead6de31cdda4e86e5f59aebc98b15fc432dc66d8cae775f1bb6d919058d59` |
+| `ui.py` | 71093 | 1758 | нет | `816a5495afac7131008d19aab5a6d44410d1e469726c38dba4a7d0cfedd6896a` |
+| `round.py` | 8347 | 223 | нет | `cbf7a476d8afae2e258ef0a0cc848222a183ba350c9d07aeae42cee7a9c2d9c6` |
+| `Что доделать.txt` | 246 | 4 | нет | `de647b96b010ff4b0641636467aac7eae54882aa9f84ce76182a0741ea738065` |
+| `Что сделано.txt` | 16995 | 23 | нет | `b53fbe490378d47e3e42b3968d77b4e77a71a23f26974518e789fc80977a7f47` |
 
 ## Служебные файлы
 
-- `tools/build-test-snapshot.py` — 21992 байт, 554 строк, BOM: нет (генератор снимка, в тела файлов не входит)
+- `tools/build-test-snapshot.py` — 22223 байт, 557 строк, BOM: нет (генератор снимка, в тела файлов не входит)
 - `test/01-context.txt` — ручная проза контекста (в структуру не входит)
 - `test/snapshot-manifest.json` — машинное описание снимка
 
@@ -31,6 +32,7 @@
 - `verdicts/` — 1 файл(ов)
 - `prompts/` — пусто
 - `logs/` — 1 файл(ов)
+- `quarantine/` — отсутствует
 - `state.tsv` — 426 байт, BOM: нет, строк: 2 (только шапка, строк данных: 1)
   Шапка: `sha256	status	updated_at	file	verdict_short	verdict_file	google_prompt_file	log`
 - `feed.lock` — присутствует (0 байт; feed.ps1 запущен или не закрыт)
@@ -86,13 +88,13 @@
 - `01-context.txt` — контекст, архитектура, проверки, вопросы аудитору
 - `02-structure.txt` — этот файл
 - `03-feed.txt` — `feed.ps1` и автотест `test-feed.ps1`
-- `04-ui.txt` — `ui.py`, `start-ui.cmd`
+- `04-ui.txt` — `ui.py`, `start-ui.cmd`, `round.py`
 - `05-agent-config.txt` — `agent-prompt.txt`, `opencode.jsonc`
 - `06-docs.txt` — `README.md`, `Что доделать.txt`, `Что сделано.txt`, `.gitignore`
 - `ALL-IN-ONE.txt` — всё одним файлом
 - `snapshot-manifest.json` — источники, исключения, покрытие, выходы и SHA-256
 - `compact/01-context.txt` — копия контекста
-- `compact/02-code.txt` — `feed.ps1`, `test-feed.ps1`, `ui.py`, `start-ui.cmd`
+- `compact/02-code.txt` — `feed.ps1`, `test-feed.ps1`, `ui.py`, `start-ui.cmd`, `round.py`
 - `compact/03-config-docs.txt` — конфиг, промт и документация
 
 Runtime-папки и `state.tsv` в снимок не включены (только описание выше).

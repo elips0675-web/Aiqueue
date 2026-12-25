@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 import csv
+import hashlib
 import json
 import os
 import re
@@ -16,6 +17,7 @@ ARCHIVE = ROOT / "Анализ"
 STATE = ROOT / "state.tsv"
 FEED = ROOT / "feed.ps1"
 QUEUE_MAP = ROOT / "queue-map.json"
+QUARANTINE = ROOT / "quarantine"
 ALLOWED_DIRS = {ROOT / "verdicts", ROOT / "prompts", ROOT / "logs", ROOT / "done", ROOT / "inbox", ROOT / "failed"}
 HOST, PORT = "127.0.0.1", 8765
 MAX_BODY_BYTES = 5 * 1024 * 1024
@@ -342,6 +344,12 @@ function openDetail(i){
       ${r.prompt && r.prompt.exists ? `<button class="act" onclick="copyPrompt(${i})">Копировать промт для Google</button>` : ''}
     </div>`;
   }
+  const lastOc = r.opencode && r.opencode.length ? r.opencode[r.opencode.length - 1] : null;
+  if (lastOc && String(lastOc.verdict || '').trim().startsWith('ПРИНЯТЬ')){
+    html += `<div class="row" style="margin-bottom:8px">
+      <button class="act" onclick="exportQuarantine(${i})">Экспорт в карантин</button>
+    </div>`;
+  }
   const inputLabel = round ? `Промты гугл\\\\${round}\\\\${r.base}.txt` : `Вход\\\\${r.base}.txt`;
   html += `<details open><summary>${esc(inputLabel)}</summary>${r.input ? pre(r.input) : '<p class="muted">файл не найден</p>'}</details>`;
   html += `<details><summary>${esc(ocDir)} (${r.opencode.length})</summary>`;
@@ -417,6 +425,20 @@ async function postJson(url, payload){
   } catch (e) {
     setMsg('Ошибка: ' + e.message);
   }
+}
+
+async function exportQuarantine(i){
+  const r = DATA[i];
+  if (!r) return;
+  const where = r.round ? `раунд ${r.round}, ${r.base}` : r.base;
+  if (!confirm(`Экспортировать итог ПРИНЯТЬ «${r.project}» (${where}) в карантин?`)) return;
+  await postJson('/api/quarantine/export', {
+    project: r.project,
+    dateKey: r.dateKey,
+    round: r.round,
+    base: r.base,
+    confirm: true
+  });
 }
 
 async function pollJob(){
@@ -1450,6 +1472,93 @@ def save_archive(project: str, slug: str, text: str, run: bool):
     return 200, {"message": msg.strip()}
 
 
+def _latest_flat_verdict(proj_dir: Path, base: str):
+    oc_root = proj_dir / "Вердикт opencode"
+    if not oc_root.is_dir():
+        return None
+    dirs = []
+    try:
+        for d in oc_root.iterdir():
+            if d.is_dir() and d.name.isdigit():
+                dirs.append((int(d.name), d))
+    except OSError:
+        return None
+    for _n, d in sorted(dirs, reverse=True):
+        vf = d / (base + ".verdict.txt")
+        try:
+            if vf.is_file() and vf.stat().st_size > 0:
+                return vf
+        except OSError:
+            continue
+    return None
+
+
+def export_quarantine(project, date_key, round_no, base, confirmed: bool):
+    if not confirmed:
+        raise ValueError("Требуется явное подтверждение: confirm=true")
+    proj_dir = resolve_project_dir(project, date_key)
+    dk = project_date_key(proj_dir)
+    if round_no is None or str(round_no).strip() == "":
+        n = None
+        b = sanitize_base(base)
+        if not b:
+            raise ValueError("Укажите имя файла (base)")
+        verdict_file = _latest_flat_verdict(proj_dir, b)
+        input_path = proj_dir / "Вход" / (b + ".txt")
+    else:
+        n = parse_round_no(round_no)
+        b = sanitize_base(base, n)
+        if not b:
+            raise ValueError("Укажите имя файла раунда")
+        verdict_file, _pf, _lf = round_artifact_paths(proj_dir, n, b)
+        input_path = proj_dir / "Промты гугл" / str(n) / (b + ".txt")
+    if not verdict_file:
+        raise ValueError("Вердикт не найден")
+    verdict_text = read_text(verdict_file) or ""
+    if not first_line(verdict_text).startswith("ПРИНЯТЬ"):
+        raise ValueError("В карантин экспортируются только итоги ПРИНЯТЬ")
+    try:
+        input_bytes = input_path.read_bytes()
+    except OSError:
+        raise ValueError(f"Не найден вход раунда: {rel_path(input_path)}")
+    sha = hashlib.sha256(input_bytes).hexdigest()
+    target = QUARANTINE / (sha + ".md")
+    rel_card = rel_path(target)
+    info = {
+        "sha256": sha,
+        "card": rel_card,
+        "verdict_path": rel_path(verdict_file),
+        "project": proj_dir.name,
+        "dateKey": dk,
+        "round": n,
+        "base": b,
+    }
+    with SAVE_LOCK:
+        if target.exists():
+            return 409, {"message": f"Дубль по SHA-256 уже в карантине: {rel_card}", **info}
+        QUARANTINE.mkdir(parents=True, exist_ok=True)
+        rel_link = os.path.relpath(verdict_file, target.parent).replace(os.sep, "/")
+        round_field = str(n) if n is not None else "плоская схема"
+        card = (
+            f"# Карантин — {proj_dir.name} — {first_line(verdict_text)}\n\n"
+            f"- Дата: {date_label(dk)}\n"
+            f"- Проект: {proj_dir.name}\n"
+            f"- Раунд: {round_field}\n"
+            f"- Файл: {b}.txt\n"
+            f"- SHA-256 входа: {sha}\n"
+            f"- Вердикт: {rel_path(verdict_file)}\n"
+            f"- Ссылка на вердикт: [открыть](<{rel_link}>)\n"
+            f"- Вход: {rel_path(input_path)}\n"
+        )
+        tmp = target.with_name(target.name + f".{os.getpid()}.tmp")
+        tmp.write_text(card, encoding="utf-8", newline="\n")
+        tmp.replace(target)
+    return 200, {
+        "message": f"Карточка карантина создана: {rel_card}",
+        **info,
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send_json(self, code: int, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -1613,6 +1722,22 @@ class Handler(BaseHTTPRequestHandler):
                     payload.get("fromRound"),
                     text,
                     bool(payload.get("run")),
+                )
+            except ValueError as exc:
+                self._send_json(400, {"message": str(exc)})
+                return
+            self._send_json(code, result)
+        elif path == "/api/quarantine/export":
+            if payload.get("confirm") is not True:
+                self._send_json(400, {"message": "Требуется явное подтверждение: confirm=true"})
+                return
+            try:
+                code, result = export_quarantine(
+                    str(payload.get("project") or ""),
+                    payload.get("dateKey"),
+                    payload.get("round"),
+                    payload.get("base"),
+                    True,
                 )
             except ValueError as exc:
                 self._send_json(400, {"message": str(exc)})

@@ -36,10 +36,20 @@ OpenCode в режиме только чтения и раскладывает �
   read-only MCP-сервер базы знаний `mcp-kb`
   (`D:/info-main/00-Общее/tools/mcp-kb-server.mjs`).
 - `ui.py`, `start-ui.cmd` — локальный веб-интерфейс `http://127.0.0.1:8765/`:
-  `/` — экран архива разборов (таблица, фильтры, модалки, форма сохранения и
-  действий раунда), `/queue` — очередь и `state.tsv`. Оба экрана опрашивают
-  `GET /api/job`. Корень по умолчанию `D:\ai-queue`, переопределяется
-  переменной окружения `AI_QUEUE_ROOT`.
+  `/` — экран архива разборов (таблица, фильтры, модалки, форма сохранения,
+  действия раунда и экспорт итога `ПРИНЯТЬ` в карантин), `/queue` — очередь и
+  `state.tsv`. Оба экрана опрашивают `GET /api/job`. Корень по умолчанию
+  `D:\ai-queue`, переопределяется переменной окружения `AI_QUEUE_ROOT`.
+- `round.py` — тонкая CLI-обёртка над функциями `ui.py` (`save_round_prompt`,
+  `start_round_run`, `round_result`, `save_round_analysis`): `step` сохраняет
+  ответ Google в `Промты гугл\<N>\<base>.txt` и с `--run` запускает
+  `feed.ps1`, `chat` показывает итог раунда, сохраняет анализ модели
+  (`--model`, `--text-file`) и копирует промт/вердикт в буфер обмена
+  (`--copy prompt|verdict`); буфер передаётся через PowerShell в UTF-8/Base64.
+- `quarantine\` — карточки карантинного экспорта только итогов `ПРИНЯТЬ`
+  (`<SHA-256 входа>.md`: дата, проект, раунд, SHA-256 входа, ссылка на
+  `.verdict.txt`); повтор по SHA-256 отклоняется, `Анализ\` и внешние
+  документы не изменяются (runtime, в git не входит).
 - `inbox\` — входящие `.txt`; `done\` — успешно разобранные; `failed\` — ошибки.
 - `verdicts\<BaseName>.verdict.txt`, `prompts\<BaseName>.google.txt` — результаты.
 - `logs\` — полный лог вызова; `state.tsv` — статусы прогонов по SHA-256;
@@ -73,8 +83,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\ai-queue\feed.ps1
 # автотест очереди (временный каталог, подменный opencode.cmd, без LLM)
 powershell -NoProfile -ExecutionPolicy Bypass -File D:\ai-queue\test-feed.ps1
 
-# синтаксис интерфейса
-python -m py_compile D:\ai-queue\ui.py
+# синтаксис интерфейса и CLI раундов
+python -m py_compile D:\ai-queue\ui.py D:\ai-queue\round.py
+
+# CLI раунда: сохранить ответ Google, запустить OpenCode и показать итог
+python D:\ai-queue\round.py --root D:\ai-queue step --project "Ai queue" --round 2 --base 2 --text-file answer.txt --run
+python D:\ai-queue\round.py --root D:\ai-queue chat --project "Ai queue" --round 1 --base 1 --copy prompt
+python D:\ai-queue\round.py --root D:\ai-queue chat --project "Ai queue" --round 1 --base 1 --model deepseek --text-file analysis.txt
 ```
 
 API интерфейса (локально, `127.0.0.1`): `GET /api/archive` — строки архива
@@ -103,6 +118,11 @@ output, project, dateKey, round, base, file, result}`. Все `POST` требу�
   `Вердикт opencode\<N>\`: `.verdict.txt`, `.log`, `.google.txt`; 202/409.
 - `POST /api/round/next` (`project`, `dateKey?`, `fromRound?`, `text`, `run?`) —
   сохранить ответ Google в `Промты гугл\<N+1>\<N+1>.txt` (следующий раунд).
+- `POST /api/quarantine/export` (`project`, `dateKey?`, `round?`, `base`,
+  `confirm: true`) — карточка карантина
+  `quarantine\<SHA-256 входа>.md` только для вердикта `ПРИНЯТЬ` (ссылка на
+  `.verdict.txt`, дата, проект, раунд, SHA-256 входа); без `confirm: true` —
+  400, не `ПРИНЯТЬ` — 400, повтор по SHA-256 — 409 без новой карточки.
 - `GET /api/state`, `POST /api/save`, `POST /api/run` — очередь: `run: true` и
   `/api/run` работают так же фоново (202/409), `run: false` синхронно
   регистрирует файл (200). Пока задача идёт, второй запуск получает 409.
@@ -154,10 +174,7 @@ output, project, dateKey, round, base, file, result}`. Все `POST` требу�
 # Что доделать — очередь D:\ai-queue
 
 Срез: 25.12.2026.
-Открыто / закрыто: 2 / 17. Закрытые пункты здесь не копятся — они перенесены в `Что сделано.txt`.
-
-- [ ] P2.001 — `round.py` (по желанию): тонкая CLI-обёртка над функциями `ui.py` (`step`, `chat`), один номер раунда, буфер обмена без искажения кириллицы в Windows PowerShell 5.1 (UTF-8/Base64 или файл), без отдельной логики раскладки файлов | доказательство: `python -m py_compile round.py` — exit 0; CLI-прогон без LLM на временном каталоге — файлы раунда и `chat` в нужных папках, буфер обмена возвращается побайтово (проверка на кириллице)
-- [ ] P2.002 — `ui.py` (по желанию): карантинный экспорт только итогов `ПРИНЯТЬ` — карточка (дата, проект, раунд, SHA-256 входа, ссылка на `.verdict.txt`) в отдельную папку карантина вне `Анализ\`, без правки документов `00-Общее`; повтор по SHA-256 не создаёт дубль; запись только по явному подтверждению в UI/API | доказательство: HTTP-прогон без LLM на временном каталоге — карточка создана, дубль отклонён, исходные файлы базы и `state.tsv` побайтово не изменились, временные файлы удалены
+Открыто / закрыто: 0 / 19. Закрытые пункты здесь не копятся — они перенесены в `Что сделано.txt`.
 
 
 ===== FILE: Что сделано.txt =====
@@ -166,6 +183,8 @@ output, project, dateKey, round, base, file, result}`. Все `POST` требу�
 
 Журнал закрытых фактов. Сверху — свежее. Формат: `ДД.ММ.ГГГГ — ID — короткий факт (доказательство)`.
 
+25.12.2026 — P2.002 — `ui.py`: карантинный экспорт итогов `ПРИНЯТЬ` — `POST /api/quarantine/export` требует явного `confirm: true` (иначе 400), принимает только вердикт с первой строкой `ПРИНЯТЬ` (иначе 400), создаёт карточку `quarantine\<SHA-256 входа>.md` (дата, проект, раунд, файл, SHA-256 входа, путь и рабочая ссылка на `.verdict.txt`), поддерживает плоские строки и раунды; повтор по SHA-256 — 409 без новой карточки; кнопка «Экспорт в карантин» в модалке с `confirm()`; `quarantine/` в `.gitignore`; вне `Анализ\`, `D:\info-main\00-Общее` не затрагивается (доказательство: HTTP-прогон без LLM на временном `AI_QUEUE_ROOT`: без подтверждения/`confirm:false` 400 и папка карантина не создана, `УТОЧНИТЬ` 400, `ПРИНЯТЬ` 200 и карточка с полями и ссылкой, разрешающейся в `1.verdict.txt`, повтор 409 и одна карточка, плоский `note` 200 и дубль 409; SHA-256 всех исходных файлов и `state.tsv` временного каталога совпали до/после; `py_compile ui.py` exit 0, JS обоих экранов `node --check` exit 0; временный каталог удалён; не проверено: визуальный клик кнопки и диалог `confirm()` в браузере)
+25.12.2026 — P2.001 — `round.py`: тонкая CLI-обёртка над `ui.py` без своей логики раскладки — `step` (`save_round_prompt`, при `--run` ожидание `CURRENT_JOB` и `round_result`), `chat` (`round_result`, сохранение анализа модели через `save_round_analysis`, копирование промта/вердикта); буфер обмена через PowerShell `Set-Clipboard`/`Get-Clipboard -Raw` с UTF-8/Base64 и `-EncodedCommand`, `--root` выставляет `AI_QUEUE_ROOT` до импорта `ui` (доказательство: `python -B -m py_compile round.py` — exit 0; CLI-прогон без LLM на временном каталоге с подменным `opencode.cmd`: `step --run` создал `Промты гугл\1\1.txt` с кириллицей, `Вердикт opencode\1\1.verdict.txt`, `1.google.txt`, `1.log` и строку `скормил` в `state.tsv`; `chat --copy prompt` и `--copy verdict` скопировали нужный текст, `chat --model deepseek --text-file ... --json` создал `Анализ ИИ чатов\Анализ deepseek\1.txt`; кириллица в буфере обмена вернулась побайтово; `step` без `--run` только сохранил файл; временный каталог удалён; не проверено: запуск на реальном `D:\ai-queue` и визуальная вставка в Google/другом приложении)
 25.12.2026 — P1.014 — `opencode.jsonc`/`agent-prompt.txt`: добавлен блок `mcp` с read-only сервером `mcp-kb` (`node D:/info-main/00-Общее/tools/mcp-kb-server.mjs`), `agents.queue-readonly` с `external_directory: deny` не тронут; в промте исправлен путь и названы инструменты `search_docs`/`get_doc`/`list_docs` (`related_docs`, `check_project`), в `===GOOGLE_PROMPT===` запрещены большие цитаты из базы (доказательство: `python` JSON-проверка `opencode.jsonc` — exit 0, блок `mcp-kb` и `queue-readonly` на месте; `node "D:\info-main\00-Общее\tools\mcp-kb-server.mjs" --self-test` — 64/64 ok, exit 0; `opencode mcp list` — `mcp-kb connected`, exit 0; живой прогон `feed.ps1` на временном `-Root` с реальным LLM — exit 0 за 22 с, в логе вызовы `tools["mcp-kb"]`: `search_docs`, `get_doc`, `related_docs`, `list_docs`, вердикт `ПРИНЯТЬ`, фразы «поиск по базе не вызывался» нет; прямое чтение файла агентом отклонено `external_directory`, затем использован MCP; временный каталог удалён, `state.tsv` D:\ai-queue не менялся; не проверено: живой прогон именно в корне D:\ai-queue (использован временный `-Root`), реальный клик буфера обмена в браузере)
 25.12.2026 — P1.013 — `ui.py`/`feed.ps1`: связь `inbox`-файла с проектом/раундом через runtime `queue-map.json` (в `.gitignore`), `feed.ps1 -OnlyFile <имя>` обрабатывает только указанный файл, дубль SHA-256 получает строку-ссылку на существующие вердикт/промт/лог без вызова LLM, `sync_archive_from_queue()` кладёт вердикт/промт/лог в `Вердикт opencode\<N>` (доказательство: `test-feed.ps1` — exit 0, новый сценарий `-OnlyFile` + дубль в другом раунде: строка `скормил` унаследовала `verdict_file`/`google_prompt_file`/`log`, `inbox\foreign.txt` не тронут и в `state.tsv` не попал; HTTP-прогон без LLM на временном каталоге с fake `opencode.cmd`: `POST /api/round/run` 202 → `Вердикт opencode\1\2.verdict.txt`, `2.google.txt`, `2.log`, чужой `inbox\foreign_keep.txt` остался на месте; дубль в раунде 2 при `FAKE_OPENCODE_MODE=fail` всё равно 202/exit 0 и разложил копию в `Вердикт opencode\2\2.*`, `queue-map.json` очищен до `{}`, `state.tsv` D:\ai-queue побайтово не изменился, temp удалён; не проверено: гонки между несколькими внешними процессами помимо `feed.lock`)
 25.12.2026 — P1.012 — `ui.py`: действия раунда и API — `POST /api/round/prompt` (`Промты гугл\<N>\<base>.txt`, 200), `/api/round/analysis` (`Анализ ИИ чатов\Анализ <модель>\<base>.txt`, 200), `/api/round/next` (следующий `Промты гугл\<N+1>\<N+1>.txt`), `/api/round/run` (вход раунда в `inbox`, фоновая задача `feed.ps1 -OnlyFile`, 202/409, раскладка в `Вердикт opencode\<N>`), кнопки «Запустить Opencode», «Копировать промт для Google», «Следующий раунд», «Добавить анализ модели»; номер раунда не сгорает при повторном запуске (доказательство: HTTP-прогон без LLM на временном каталоге с fake `opencode.cmd`: 400 на пустой текст/неверный раунд/модель/несуществующий файл; 200 сохранения промта/анализа/следующего раунда 3; 202 запуск раунда 1 + немедленный 409; `/api/job` finished с `exit=0`, `verdict_short` `CLARIFY`, `google_prompt` `Round google prompt text`; файлы `1\2.verdict.txt`, `2.google.txt`, `2.log` созданы; JS обоих экранов `node --check` — exit 0; temp удалён, `state.tsv` D:\ai-queue не изменился; не проверено: реальный клик «Копировать промт» в браузере и живой LLM-прогон раунда)
@@ -198,5 +217,6 @@ state.tsv
 state.tsv.*.tmp
 feed.lock
 queue-map.json
+quarantine/
 Анализ/
 __pycache__/

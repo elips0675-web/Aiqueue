@@ -9,5 +9,6 @@ state.tsv
 state.tsv.*.tmp
 feed.lock
 queue-map.json
+quarantine/
 Анализ/
 __pycache__/

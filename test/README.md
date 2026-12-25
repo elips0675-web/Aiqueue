@@ -3,14 +3,14 @@
 Самодостаточный срез очереди `D:\ai-queue` для разбора в веб-чатах без доступа
 к диску. Срез: **25.12.2026**. Репозиторий:
 https://github.com/elips0675-web/Aiqueue (ветка `master`). В `Что доделать.txt`
-открыто 2 пункта (P2.001–P2.002).
+открытых пунктов нет (все P1.011–P1.014 и P2.001–P2.002 закрыты).
 
 | Файл | Что внутри |
 |---|---|
 | `01-context.txt` | Назначение, архитектура, проверенные факты, особенности и вопросы аудитору |
 | `02-structure.txt` | Структура проекта, размеры, SHA-256, BOM и строки файлов |
 | `03-feed.txt` | `feed.ps1` и автотест `test-feed.ps1` целиком |
-| `04-ui.txt` | `ui.py` и `start-ui.cmd` целиком |
+| `04-ui.txt` | `ui.py`, `start-ui.cmd` и `round.py` целиком |
 | `05-agent-config.txt` | `agent-prompt.txt` и `opencode.jsonc` целиком |
 | `06-docs.txt` | `README.md`, `Что доделать.txt`, `Что сделано.txt`, `.gitignore` |
 | `ALL-IN-ONE.txt` | Всё перечисленное одним файлом для одного вложения |
@@ -33,13 +33,14 @@ https://github.com/elips0675-web/Aiqueue (ветка `master`). В `Что до�
 
 - `.git/` и служебные файлы git.
 - Runtime-данные: содержимое `inbox/`, `done/`, `failed/`, `verdicts/`,
-  `prompts/`, `logs/`, строки `state.tsv` (сейчас `done/`, `verdicts/`, `logs/` —
-  по 1 файлу, `inbox/`, `failed/`, `prompts/` пусты, в `state.tsv` 1 строка
-  данных), `feed.lock`, `state.tsv.*.tmp`, `__pycache__/`.
+  `prompts/`, `logs/`, `quarantine/`, строки `state.tsv` (сейчас `done/`,
+  `verdicts/`, `logs/` — по 1 файлу, `inbox/`, `failed/`, `prompts/`,
+  `quarantine/` пусты, в `state.tsv` 1 строка данных), `queue-map.json`,
+  `feed.lock`, `state.tsv.*.tmp`, `__pycache__/`.
 - Архив разборов `Анализ/` (рабочие `.txt` проектов, включая `Ai queue`;
   исключён и в `.gitignore`).
 - Секреты и `.env` (в проекте их нет).
-- Прочие файлы вне десяти источников из `snapshot-manifest.json` (`tools/`,
+- Прочие файлы вне источников из `snapshot-manifest.json` (`tools/`,
   посторонние `.txt` в корне — они перечислены в `excluded[]`).
 
 ## Как обновить и проверить
